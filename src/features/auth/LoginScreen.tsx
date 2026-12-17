@@ -197,6 +197,15 @@ export function LoginScreen() {
                 : `Continue with Google as ${role === 'admin' ? 'Admin' : 'User'}`}
             </span>
           </button>
+
+          <button
+            type="button"
+            disabled={busyMethod !== null}
+            onClick={() => navigate('/', { replace: true })}
+            className="glass-control spring-press text-primary-ink min-h-[44px] w-full rounded-full px-4 py-2.5 text-xs font-semibold transition hover:bg-white/60"
+          >
+            Continue as Citizen (Demo) → Live Map
+          </button>
         </div>
 
         {/* Optional Email Form Sign-In */}

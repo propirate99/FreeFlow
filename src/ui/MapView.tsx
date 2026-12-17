@@ -50,13 +50,13 @@ export function MapView({
   children,
 }: MapViewProps) {
   return (
-    <div className={className}>
+    <div className={`relative z-0 isolate overflow-hidden ${className}`}>
       <MapContainer
         center={[center.lat, center.lng]}
         zoom={zoom}
         zoomControl={false}
         scrollWheelZoom
-        className="h-full w-full"
+        className="relative z-0 isolate h-full w-full"
       >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'

@@ -781,3 +781,10 @@ html[data-theme='dark'] .ff-admin-meter {
   transform: translateZ(0);
   will-change: transform;
 }
+
+/* Trap Leaflet's internal z-index: 400-1000 panes inside z-0 so Liquid Glass overlays stay on top */
+.leaflet-container {
+  position: relative;
+  z-index: 0 !important;
+  isolation: isolate;
+}

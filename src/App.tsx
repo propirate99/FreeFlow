@@ -106,10 +106,16 @@ function AppRoutes() {
 }
 
 export function App() {
-  const routerBasename =
+  const envBase =
     import.meta.env.BASE_URL === '/'
       ? '/'
       : import.meta.env.BASE_URL.replace(/\/+$/, '');
+  const routerBasename =
+    typeof window !== 'undefined' &&
+    window.location.pathname.startsWith('/FreeFlow') &&
+    envBase === '/'
+      ? '/FreeFlow'
+      : envBase;
 
   return (
     <ErrorBoundary>

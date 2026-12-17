@@ -67,7 +67,7 @@ function createUserLocationIcon(): L.DivIcon {
 export function LiveMapScreen() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { isAuthenticated, signOut, pushToast } = useApp();
+  const { user, isAuthenticated, signOut, pushToast, setCommandOpen } = useApp();
 
   const sharedGeo = useLocationSharing(true);
   const [userLocation, setUserLocation] = useState<LatLng>(DEMO_FALLBACK_CENTER);
@@ -320,15 +320,15 @@ export function LiveMapScreen() {
 
       {/* Top Mobile & Desktop Liquid Glass Overlay */}
       <header
-        className="pointer-events-none absolute inset-x-0 top-0 z-30 mx-auto max-w-xl px-3 pt-2.5"
+        className="pointer-events-none absolute inset-x-0 top-0 z-30 mx-auto max-w-2xl px-3 pt-2.5"
         style={{ paddingTop: 'max(0.65rem, env(safe-area-inset-top))' }}
       >
-        {/* Mobile Status Row: FreeFlow Live + Points + Admin + Bell */}
+        {/* Mobile Status Row: FreeFlow Live + Points + Admin + Sign In + Bell */}
         <div className="pointer-events-auto mb-2 flex items-center justify-between gap-2 lg:hidden">
-          <div className="glass-surface-elevated flex h-10 items-center gap-2 rounded-full px-3.5">
+          <div className="glass-surface-elevated flex h-10 shrink-0 items-center gap-2 rounded-full px-3">
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
             <span className="text-primary-ink text-xs font-bold">
-              FreeFlow Live
+              FreeFlow
             </span>
           </div>
 
@@ -336,7 +336,8 @@ export function LiveMapScreen() {
             <button
               type="button"
               onClick={() => navigate('/home')}
-              className="glass-surface-elevated spring-press flex h-10 items-center gap-1 rounded-full px-3 text-xs font-bold text-amber-800"
+              aria-label="Citizen feed and reward points"
+              className="glass-surface-elevated spring-press flex h-10 items-center gap-1 rounded-full px-2.5 text-xs font-bold text-amber-800"
             >
               <span>🪙</span>
               <span>{points}</span>
@@ -345,9 +346,18 @@ export function LiveMapScreen() {
             <button
               type="button"
               onClick={() => navigate('/admin')}
-              className="glass-surface-elevated spring-press flex h-10 items-center rounded-full px-3 text-xs font-semibold text-slate-800"
+              className="glass-surface-elevated spring-press flex h-10 items-center rounded-full px-2.5 text-xs font-semibold text-slate-800"
             >
               Admin
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate('/login')}
+              aria-label={isAuthenticated ? 'Account and sign in' : 'Sign in'}
+              className="glass-surface-elevated spring-press flex h-10 items-center rounded-full px-2.5 text-xs font-semibold text-sky-700"
+            >
+              {isAuthenticated ? user.avatarInitials : 'Login'}
             </button>
 
             <button
@@ -368,27 +378,45 @@ export function LiveMapScreen() {
 
         {/* Desktop Compact Nav Bar */}
         <div className="pointer-events-auto mb-2 hidden items-center justify-between gap-2 lg:flex">
-          <div className="glass-surface-elevated flex items-center gap-1 rounded-full p-1">
+          <div className="glass-surface-elevated flex items-center gap-0.5 rounded-full p-1">
+            <span className="flex items-center gap-1.5 px-2.5 text-xs font-bold text-slate-900">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              FreeFlow
+            </span>
             <button
               type="button"
               onClick={() => navigate('/home')}
-              className="rounded-full px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
+              className="rounded-full px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
             >
-              Feed ({points} pts)
+              Feed ({points})
             </button>
             <button
               type="button"
               onClick={() => navigate('/offers')}
-              className="rounded-full px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
+              className="rounded-full px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
             >
               Offers
             </button>
             <button
               type="button"
+              onClick={() => navigate('/activity')}
+              className="rounded-full px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
+            >
+              Activity
+            </button>
+            <button
+              type="button"
               onClick={() => navigate('/admin')}
-              className="rounded-full px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
+              className="rounded-full px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
             >
               Admin
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/settings')}
+              className="rounded-full px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
+            >
+              Settings
             </button>
             <button
               type="button"
@@ -397,7 +425,7 @@ export function LiveMapScreen() {
                   ? void signOut().then(() => navigate('/login', { replace: true }))
                   : navigate('/login')
               }
-              className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-500/15"
+              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-500/15"
             >
               <LogoutIcon className="h-3.5 w-3.5" />
               <span>{isAuthenticated ? 'Logout' : 'Login'}</span>
@@ -405,6 +433,15 @@ export function LiveMapScreen() {
           </div>
 
           <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              aria-label="Quick search command bar"
+              className="glass-surface-elevated spring-press hidden h-9 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold text-slate-700 xl:flex"
+            >
+              ⌘K
+            </button>
+
             <button
               type="button"
               onClick={() => setNotifOpen(true)}

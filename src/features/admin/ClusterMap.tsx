@@ -178,12 +178,12 @@ export function ClusterMap({
 
   return (
     <div className="glass-surface relative overflow-hidden rounded-3xl p-2">
-      <div className="h-[460px] w-full overflow-hidden rounded-[22px] lg:h-[600px]">
+      <div className="relative z-0 isolate h-[460px] w-full overflow-hidden rounded-[22px] lg:h-[600px]">
         <MapContainer
           center={initialCenter}
           zoom={13}
           scrollWheelZoom
-          className="h-full w-full"
+          className="relative z-0 isolate h-full w-full"
         >
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'

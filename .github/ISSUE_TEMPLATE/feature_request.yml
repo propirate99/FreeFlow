@@ -1,0 +1,32 @@
+name: Feature Request
+description: Propose an enhancement or roadmap capability for FreeFlow.
+title: "[Feat]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Propose a new feature or improvement for **FreeFlow**. Check [docs/DESIGN.md](https://github.com/propirate99/FreeFlow/blob/main/docs/DESIGN.md) to see if it fits the Hackathon MVP or post-hackathon roadmap.
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Scope
+      options:
+        - Hackathon MVP (Tech Avishkar 3.0)
+        - Post-Hackathon Roadmap
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature Summary
+      description: Describe what the feature does and which user group it helps (Citizens, Emergency Drivers, Municipal Officers, or Local Shops).
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      placeholder: |
+        - [ ] Behavior works end-to-end
+        - [ ] Verified in demo flow

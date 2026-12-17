@@ -1,0 +1,42 @@
+name: Hackathon Sprint Task
+description: Track a build task from Team OG's 10-step Tech Avishkar 3.0 implementation plan.
+title: "[Task]: "
+labels: ["hackathon", "task"]
+body:
+  - type: dropdown
+    id: owner
+    attributes:
+      label: Sprint Owner
+      options:
+        - Member A (Capture, Map, UI)
+        - Member B (Supabase, PostGIS, Gemini AI, Clustering, Alerts)
+        - Member C (Admin Dashboard, OSRM Penalty, Shop Offers)
+        - All Team OG
+    validations:
+      required: true
+  - type: dropdown
+    id: step
+    attributes:
+      label: Implementation Plan Step
+      options:
+        - "Step 1: Repo, Vercel, Supabase, PostGIS, Schema"
+        - "Step 2: Camera & GPS Capture, Upload, Insert"
+        - "Step 3: Gemini Edge Function (JSON Schema + Fallback)"
+        - "Step 4: Live Map with Realtime Pins"
+        - "Step 5: Clustering, Priority & Department Mapping"
+        - "Step 6: Admin Dashboard (Queue, Assign, Resolve, Metrics)"
+        - "Step 7: OSRM Route Penalty & Red/Green Route UI"
+        - "Step 8: Nearby Alert Toast"
+        - "Step 9: Shop Offers & Cleaner-Route Tag"
+        - "Step 10: Seed Data, Testing, Demo Video, Slides"
+    validations:
+      required: true
+  - type: textarea
+    id: deliverables
+    attributes:
+      label: Deliverables & Definition of Done
+      placeholder: |
+        - [ ] Implemented and tested locally
+        - [ ] Works in Vercel / Supabase demo environment
+    validations:
+      required: true

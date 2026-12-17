@@ -1,0 +1,52 @@
+name: Bug Report
+description: Report a bug in the FreeFlow PWA, Supabase Edge Functions, PostGIS clustering, or OSRM routing.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue in **FreeFlow** (Team OG). Please fill in the details below so we can reproduce and fix it quickly.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Component
+      options:
+        - PWA Client (Camera / GPS / Map)
+        - Supabase Schema / PostGIS / RLS
+        - Gemini Vision Edge Function
+        - Clustering & Priority Engine
+        - OSRM Route Penalty / Emergency Mode
+        - Admin Dashboard & SLA Tracker
+        - Alerts / Local Shop Offers
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and what you expected instead.
+      placeholder: e.g., GPS accuracy > 100 m was accepted without prompting for manual pin correction.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open camera capture screen
+        2. Submit photo with weak GPS signal
+        3. Observe response
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment (Device / Browser / Supabase)
+      placeholder: e.g., Chrome Android 131, Vercel preview, Supabase local CLI
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console / Edge Function Logs (no secrets!)
+      description: Redact any tokens or keys before pasting logs.
+      render: shell

@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: FreeFlow System Design Doc
+    url: https://github.com/propirate99/FreeFlow/blob/main/docs/DESIGN.md
+    about: Check architecture, Supabase schema, clustering, and routing rules before opening an issue.
+  - name: Hackathon Sprint & Pitch Guide
+    url: https://github.com/propirate99/FreeFlow/blob/main/docs/HACKATHON_GUIDE.md
+    about: View Team OG (OP46) Tech Avishkar 3.0 task ownership and demo loop checklist.
+  - name: Security & Privacy Policy
+    url: https://github.com/propirate99/FreeFlow/blob/main/SECURITY.md
+    about: Report vulnerabilities or exposed API keys privately rather than in public issues.

@@ -17,4 +17,4 @@ export { DestinationSearch };
 export { EmergencyToggle } from './EmergencyToggle';
 export { RouteLayer } from './RouteLayer';
 export { RouteSummary } from './RouteSummary';
-export { scoreRoutes } from './routeScorer';
+export { pickBest, pickEmergency, scoreRoutes } from './routeScorer';

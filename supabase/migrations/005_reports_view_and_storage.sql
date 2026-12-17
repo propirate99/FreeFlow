@@ -2,6 +2,8 @@
 -- Adds cluster_count, public.reports_view (lat/lng extraction), Realtime publication, and report-images storage policies.
 
 ALTER TABLE public.reports
+  ADD COLUMN IF NOT EXISTS sla_due_at timestamptz,
+  ADD COLUMN IF NOT EXISTS ai_source text,
   ADD COLUMN IF NOT EXISTS cluster_count integer NOT NULL DEFAULT 1;
 
 CREATE OR REPLACE VIEW public.reports_view AS
@@ -12,18 +14,22 @@ SELECT
   category,
   type,
   severity,
+  is_real,
   ai_description,
   cluster_count,
+  cluster_id,
   priority,
   department,
   status,
+  sla_due_at,
+  ai_source,
   created_at,
   assigned_at,
   resolved_at,
   st_y(geom::geometry) AS lat,
   st_x(geom::geometry) AS lng
 FROM public.reports
-WHERE is_real = true;
+WHERE coalesce(is_real, true) = true;
 
 DO $$
 BEGIN

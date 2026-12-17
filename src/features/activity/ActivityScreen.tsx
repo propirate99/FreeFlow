@@ -3,12 +3,14 @@ import { useNavigate } from 'react-router';
 import { EmptyState, GlassCardSkeleton } from '../../components/GlassSkeleton';
 import { ActivityIcon, CameraIcon } from '../../components/Icons';
 import { getCategoryMeta } from '../../config/categories';
+import { useApp } from '../../core/AppContext';
 import type { ReportType } from '../../core/types';
 import { formatRelativeAge } from '../admin/ReportTable';
 import { useAdminReports } from '../admin/useAdminReports';
 
 export function ActivityScreen() {
   const navigate = useNavigate();
+  const { user } = useApp();
   const { reports, loading } = useAdminReports();
   const [filterType, setFilterType] = useState<'all' | ReportType>('all');
 
@@ -72,7 +74,13 @@ export function ActivityScreen() {
             return (
               <div
                 key={report.id}
-                onClick={() => navigate(`/admin?report=${encodeURIComponent(report.id)}`)}
+                onClick={() =>
+                  navigate(
+                    user.role === 'admin'
+                      ? `/admin?report=${encodeURIComponent(report.id)}`
+                      : `/map?report=${encodeURIComponent(report.id)}`,
+                  )
+                }
                 className="glass-surface spring-press flex cursor-pointer flex-col justify-between gap-4 rounded-3xl p-4 sm:flex-row sm:items-center"
               >
                 <div className="flex items-center gap-4">

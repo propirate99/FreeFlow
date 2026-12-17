@@ -1,50 +1,173 @@
 import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
 import { createServiceClient } from "../_shared/supabase.ts";
-import type { AIAnalysisResult } from "../_shared/types.ts";
-
-const FALLBACK_RESULT: AIAnalysisResult = {
-  category: "waste",
-  type: "cleanliness",
-  severity: 3,
-  is_real: true,
-  ai_description: "Fallback analysis: roadside obstruction or waste accumulation detected.",
-  source: "fallback",
-};
+import type { AIAnalysisResult, ReportCategory } from "../_shared/types.ts";
+import {
+  type CanonicalCategory,
+  type MockAnalysisResult,
+  getMockAnalysis,
+  normalizeCategory,
+} from "./mock.ts";
 
 const PROMPT = `Analyze this civic street photo and return ONLY valid JSON matching:
 {
-  "category": "drainage" | "waste" | "fallen_tree" | "accident" | "construction" | "festival" | "property_damage",
+  "category": "tree" | "accident" | "construction" | "event" | "drainage" | "waste" | "damage",
   "type": "blockage" | "cleanliness",
   "severity": 1..5,
-  "is_real": boolean,
-  "ai_description": string
+  "is_real_scene": boolean,
+  "description": string
 }
-Set is_real=false if this is a photo of a screen, monitor, stock image, or clearly fabricated.`;
+Set is_real_scene=false if this is a photo of a screen, monitor, stock photo, or AI-generated image.`;
 
-function categoryToReportType(cat: string): "blockage" | "cleanliness" {
-  return cat === "drainage" || cat === "waste" ? "cleanliness" : "blockage";
-}
+const GEMINI_TIMEOUT_MS = 8_000;
+const DEFAULT_GEMINI_MODEL = "gemini-2.0-flash";
+
+const CANONICAL_TO_LEGACY_CATEGORY: Record<CanonicalCategory, ReportCategory> = {
+  tree: "fallen_tree",
+  accident: "accident",
+  construction: "construction",
+  event: "festival",
+  drainage: "drainage",
+  waste: "waste",
+  damage: "property_damage",
+};
+
+const DEPARTMENT_MAP: Record<CanonicalCategory, string> = {
+  drainage: "Sanitation",
+  waste: "Sanitation",
+  tree: "Parks",
+  accident: "Traffic Police",
+  construction: "Public Works",
+  event: "Police",
+  damage: "Civic Maintenance",
+};
 
 function departmentForCategory(cat: string): string {
-  switch (cat) {
-    case "tree":
-    case "fallen_tree":
-      return "Parks";
-    case "accident":
-      return "Traffic Police";
-    case "construction":
-    case "damage":
-    case "property_damage":
-      return "Public Works";
-    case "event":
-    case "festival":
-      return "Police";
-    case "drainage":
-      return "Civic Maintenance";
-    case "waste":
-      return "Sanitation";
-    default:
-      return "Civic Maintenance";
+  const canonical = normalizeCategory(cat);
+  if (canonical) return DEPARTMENT_MAP[canonical];
+  return "Civic Maintenance";
+}
+
+function toBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x8000;
+  const parts: string[] = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, i + chunkSize);
+    parts.push(String.fromCharCode(...slice));
+  }
+  return btoa(parts.join(""));
+}
+
+function validateAiJson(raw: unknown): MockAnalysisResult | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+
+  const canonical = normalizeCategory(obj.category);
+  if (!canonical) return null;
+  if (obj.type !== "blockage" && obj.type !== "cleanliness") return null;
+
+  const sev = Number(obj.severity);
+  if (!Number.isInteger(sev) || sev < 1 || sev > 5) return null;
+
+  const isReal =
+    typeof obj.is_real_scene === "boolean"
+      ? obj.is_real_scene
+      : typeof obj.is_real === "boolean"
+        ? obj.is_real
+        : null;
+  if (isReal === null) return null;
+
+  const rawDesc =
+    typeof obj.description === "string"
+      ? obj.description
+      : typeof obj.ai_description === "string"
+        ? obj.ai_description
+        : "";
+  if (!rawDesc.trim()) return null;
+
+  return {
+    category: canonical,
+    type: obj.type,
+    severity: sev as 1 | 2 | 3 | 4 | 5,
+    is_real_scene: isReal,
+    description: rawDesc.trim(),
+  };
+}
+
+async function analyzeWithGemini(
+  imageUrl?: string,
+  imageBase64?: string,
+  fallbackMimeType = "image/jpeg",
+): Promise<MockAnalysisResult> {
+  const apiKey = Deno.env.get("GEMINI_API_KEY");
+  if (!apiKey) {
+    throw new Error("GEMINI_API_KEY is not configured");
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
+
+  try {
+    let inlineBase64 = imageBase64;
+    let mimeType = fallbackMimeType;
+
+    if (!inlineBase64 && imageUrl && imageUrl.startsWith("http")) {
+      const imgRes = await fetch(imageUrl, { signal: controller.signal });
+      if (!imgRes.ok) {
+        throw new Error(`Failed to fetch image (${imgRes.status})`);
+      }
+      mimeType = imgRes.headers.get("content-type")?.split(";")[0] || fallbackMimeType;
+      const buf = new Uint8Array(await imgRes.arrayBuffer());
+      inlineBase64 = toBase64(buf);
+    }
+
+    if (!inlineBase64) {
+      throw new Error("No image payload available for Gemini analysis");
+    }
+
+    const model = Deno.env.get("GEMINI_MODEL") ?? DEFAULT_GEMINI_MODEL;
+    const endpoint =
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    const res = await fetch(endpoint, {
+      method: "POST",
+      signal: controller.signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              { text: PROMPT },
+              { inline_data: { mime_type: mimeType, data: inlineBase64 } },
+            ],
+          },
+        ],
+        generationConfig: {
+          responseMimeType: "application/json",
+          temperature: 0.1,
+        },
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error(`Gemini HTTP error ${res.status}`);
+    }
+
+    const payload = (await res.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    const rawText = payload.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawText) {
+      throw new Error("Empty Gemini response");
+    }
+
+    const parsed = JSON.parse(rawText) as unknown;
+    const validated = validateAiJson(parsed);
+    if (!validated) {
+      throw new Error("Gemini JSON failed validation");
+    }
+    return validated;
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
@@ -53,108 +176,111 @@ Deno.serve(async (req: Request) => {
     return new Response("ok", { headers: corsHeaders });
   }
 
-  try {
-    const body = await req.json();
-    const {
-      imageBase64,
-      image_url,
-      lat,
-      lng,
-      accuracy,
-      category,
-      mimeType = "image/jpeg",
-    } = body as {
-      imageBase64?: string;
-      image_url?: string;
-      lat?: number;
-      lng?: number;
-      accuracy?: number;
-      category?: string;
-      mimeType?: string;
-    };
-
-    const apiKey = Deno.env.get("GEMINI_API_KEY");
-    const model = Deno.env.get("GEMINI_MODEL") ?? "gemini-2.5-flash";
-
-    let inlineBase64 = imageBase64;
-    if (!inlineBase64 && image_url && image_url.startsWith("http")) {
-      try {
-        const imgRes = await fetch(image_url);
-        if (imgRes.ok) {
-          const buf = new Uint8Array(await imgRes.arrayBuffer());
-          let binary = "";
-          for (let i = 0; i < buf.byteLength; i += 1) {
-            binary += String.fromCharCode(buf[i]);
-          }
-          inlineBase64 = btoa(binary);
-        }
-      } catch {
-        // Proceed to fallback if remote image fetch fails
-      }
-    }
-
-    let analysis: AIAnalysisResult = FALLBACK_RESULT;
-    if (apiKey && inlineBase64) {
-      const endpoint =
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                { text: PROMPT },
-                { inline_data: { mime_type: mimeType, data: inlineBase64 } },
-              ],
-            },
-          ],
-          generationConfig: {
-            responseMimeType: "application/json",
-            temperature: 0.1,
-          },
-        }),
-      });
-
-      if (res.ok) {
-        const payload = await res.json();
-        const rawText = payload?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (rawText) {
-          const parsed = JSON.parse(rawText) as Omit<AIAnalysisResult, "source">;
-          analysis = { ...parsed, source: "gemini" };
-        }
-      }
-    }
-
-    // If Task 1 client invoked with image_url + lat/lng, persist into public.reports and return { report }
-    if (image_url && typeof lat === "number" && typeof lng === "number") {
-      const finalCategory = category || analysis.category;
-      const supabase = createServiceClient();
-      const { data: inserted, error: insertError } = await supabase
-        .from("reports")
-        .insert({
-          image_url,
-          geom: `SRID=4326;POINT(${lng} ${lat})`,
-          gps_accuracy: accuracy ?? 20,
-          category: finalCategory,
-          type: categoryToReportType(finalCategory),
-          severity: analysis.severity,
-          is_real: analysis.is_real,
-          ai_description: analysis.ai_description,
-          department: departmentForCategory(finalCategory),
-          status: analysis.is_real ? "open" : "rejected",
-        })
-        .select("*")
-        .single();
-
-      if (!insertError && inserted) {
-        return jsonResponse({ report: { ...inserted, lat, lng }, ...analysis });
-      }
-    }
-
-    return jsonResponse(analysis);
-  } catch {
-    return jsonResponse(FALLBACK_RESULT);
+  if (req.method !== "POST") {
+    return jsonResponse({ error: "Method not allowed" }, 405);
   }
+
+  let body: {
+    imageBase64?: string;
+    image_url?: string;
+    lat?: number;
+    lng?: number;
+    accuracy?: number;
+    category?: string;
+    mimeType?: string;
+  };
+
+  try {
+    body = await req.json();
+  } catch {
+    return jsonResponse({ error: "Invalid JSON request body" }, 400);
+  }
+
+  const {
+    imageBase64,
+    image_url,
+    lat,
+    lng,
+    accuracy,
+    category,
+    mimeType = "image/jpeg",
+  } = body;
+
+  // Reject poor GPS fixes (> 100 m) when accuracy is supplied
+  if (typeof accuracy === "number" && (!Number.isFinite(accuracy) || accuracy > 100)) {
+    return jsonResponse(
+      { error: `GPS accuracy ${accuracy}m exceeds the 100m limit. Wait for a better lock.` },
+      400,
+    );
+  }
+
+  const mockFlag = Deno.env.get("MOCK_AI") === "true";
+  let result: MockAnalysisResult;
+  let aiSource: "gemini" | "mock" = "gemini";
+
+  if (mockFlag) {
+    result = getMockAnalysis(category);
+    aiSource = "mock";
+  } else {
+    try {
+      result = await analyzeWithGemini(image_url, imageBase64, mimeType);
+    } catch (err) {
+      console.warn("Gemini analysis failed or timed out, falling back to mock:", err);
+      result = getMockAnalysis(category);
+      aiSource = "mock";
+    }
+  }
+
+  const legacyResult: AIAnalysisResult = {
+    category: CANONICAL_TO_LEGACY_CATEGORY[result.category],
+    type: result.type,
+    severity: result.severity,
+    is_real: result.is_real_scene,
+    ai_description: result.description,
+    source: aiSource === "gemini" ? "gemini" : "fallback",
+  };
+
+  // Persist into public.reports when called with Task 1 capture payload (image_url + lat + lng)
+  if (image_url && typeof lat === "number" && typeof lng === "number") {
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return jsonResponse({ error: "Invalid coordinates" }, 400);
+    }
+
+    const finalCanonicalCategory = normalizeCategory(category) ?? result.category;
+    const supabase = createServiceClient();
+    const { data: inserted, error: insertError } = await supabase
+      .from("reports")
+      .insert({
+        image_url,
+        geom: `SRID=4326;POINT(${lng} ${lat})`,
+        gps_accuracy: typeof accuracy === "number" ? accuracy : 20,
+        category: finalCanonicalCategory,
+        type: result.type,
+        severity: result.severity,
+        is_real: result.is_real_scene,
+        ai_description: result.description,
+        department: departmentForCategory(finalCanonicalCategory),
+        ai_source: aiSource,
+        status: result.is_real_scene ? "open" : "rejected",
+      })
+      .select("*")
+      .single();
+
+    if (insertError) {
+      return jsonResponse({ error: insertError.message }, 500);
+    }
+
+    return jsonResponse({
+      ...inserted,
+      report: { ...inserted, lat, lng },
+      ...legacyResult,
+      ai_source: aiSource,
+    });
+  }
+
+  return jsonResponse({
+    ...legacyResult,
+    ai_source: aiSource,
+    canonical_category: result.category,
+  });
 });

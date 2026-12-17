@@ -1,5 +1,4 @@
 import { registerFeature } from "@core/registry";
-import { CleanRouteTag } from "./CleanRouteTag";
 
 export function registerCleanlinessFeature() {
   registerFeature({
@@ -10,4 +9,9 @@ export function registerCleanlinessFeature() {
   });
 }
 
-export { CleanRouteTag };
+export {
+  CleanRouteBadge,
+  CleanRouteTag,
+  countWasteSpotsByRoute,
+  getCleanestRouteIds,
+} from "./CleanRouteTag";

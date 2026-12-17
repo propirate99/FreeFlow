@@ -41,3 +41,15 @@ export function computePriorityScore({
     (safeSeverity * (1 + safeCluster) * roadFactor * hospitalFactor).toFixed(2),
   );
 }
+
+export const SLA_HOURS: Record<number, number> = {
+  5: 2,
+  4: 6,
+  3: 12,
+  2: 24,
+  1: 48,
+};
+
+export function getSlaHours(severity: number): number {
+  return SLA_HOURS[severity] ?? 48;
+}

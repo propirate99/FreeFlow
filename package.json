@@ -4,6 +4,9 @@
   "version": "0.1.0",
   "description": "FreeFlow — AI Road-Blockage & Cleanliness Response PWA (Team OG, Tech Avishkar 3.0)",
   "type": "module",
+  "browserslist": [
+    "defaults"
+  ],
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

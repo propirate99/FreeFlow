@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import { GlassCardSkeleton } from '../../components/GlassSkeleton';
-import { CameraIcon, RouteCompassIcon, SearchIcon } from '../../components/Icons';
+import { CameraIcon, LogoutIcon, RouteCompassIcon, SearchIcon } from '../../components/Icons';
 import { getCategoryMeta } from '../../config/categories';
 import { useApp } from '../../core/AppContext';
 import { useAdminReports } from '../admin/useAdminReports';
@@ -9,8 +9,13 @@ import { formatRelativeAge } from '../admin/ReportTable';
 
 export function HomeDashboard() {
   const navigate = useNavigate();
-  const { user, setCommandOpen } = useApp();
+  const { user, signOut, setCommandOpen } = useApp();
   const { reports, loading } = useAdminReports();
+
+  const handleLogout = async () => {
+    await signOut();
+    navigate('/', { replace: true });
+  };
 
   const stats = useMemo(() => {
     const activeFlows = reports.filter((r) => r.status !== 'resolved').length;
@@ -73,6 +78,15 @@ export function HomeDashboard() {
           >
             <CameraIcon className="h-4 w-4" />
             <span>Live Report</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            className="glass-control spring-press flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold text-rose-700 hover:bg-rose-500/10"
+          >
+            <LogoutIcon className="h-4 w-4" />
+            <span>Logout</span>
           </button>
         </div>
       </header>
@@ -139,10 +153,10 @@ export function HomeDashboard() {
           </h2>
           <button
             type="button"
-            onClick={() => navigate('/admin')}
+            onClick={() => navigate(user.role === 'admin' ? '/admin' : '/map')}
             className="text-xs font-semibold text-sky-700 hover:underline"
           >
-            Open Dispatch Workspace →
+            {user.role === 'admin' ? 'Open Dispatch Workspace →' : 'Explore Live Map →'}
           </button>
         </div>
 
@@ -152,10 +166,14 @@ export function HomeDashboard() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {recentItems.map((report) => {
               const meta = getCategoryMeta(report.category);
+              const detailPath =
+                user.role === 'admin'
+                  ? `/admin?report=${encodeURIComponent(report.id)}`
+                  : `/map?report=${encodeURIComponent(report.id)}`;
               return (
                 <article
                   key={report.id}
-                  onClick={() => navigate(`/admin?report=${encodeURIComponent(report.id)}`)}
+                  onClick={() => navigate(detailPath)}
                   className="glass-surface spring-press group cursor-pointer rounded-[28px] p-4 hover:-translate-y-0.5"
                 >
                   <div className="flex items-start justify-between gap-3">

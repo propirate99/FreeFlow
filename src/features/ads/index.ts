@@ -1,5 +1,4 @@
 import { registerFeature } from "@core/registry";
-import { ShopOfferCard } from "./ShopOfferCard";
 
 export function registerAdsFeature() {
   registerFeature({
@@ -10,4 +9,8 @@ export function registerAdsFeature() {
   });
 }
 
-export { ShopOfferCard };
+export {
+  nearestShopInRadius,
+  SEED_SHOPS,
+  ShopOfferCard,
+} from "./ShopOfferCard";

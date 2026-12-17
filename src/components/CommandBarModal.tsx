@@ -8,27 +8,38 @@ import {
   FlowWorkspaceIcon,
   GpsPinIcon,
   HomeIcon,
+  LogoutIcon,
   RouteCompassIcon,
   SearchIcon,
   SettingsIcon,
 } from './Icons';
 
 export function CommandBarModal({ reports }: { reports: Report[] }) {
-  const { commandOpen, setCommandOpen } = useApp();
+  const { user, signOut, commandOpen, setCommandOpen } = useApp();
   const [query, setQuery] = useState('');
   const navigate = useNavigate();
 
-  const quickRoutes = useMemo(
-    () => [
-      { label: 'Go to Home Overview', path: '/', icon: <HomeIcon className="h-4 w-4" /> },
+  const quickRoutes = useMemo(() => {
+    const base = [
+      {
+        label: user.role === 'admin' ? 'Go to Admin Dashboard' : 'Go to User Home',
+        path: user.role === 'admin' ? '/admin' : '/user',
+        icon: user.role === 'admin' ? <FlowWorkspaceIcon className="h-4 w-4" /> : <HomeIcon className="h-4 w-4" />,
+      },
       { label: 'Launch Live Camera Report', path: '/report', icon: <CameraIcon className="h-4 w-4" /> },
-      { label: 'Open Admin Dispatch Workspace', path: '/admin', icon: <FlowWorkspaceIcon className="h-4 w-4" /> },
       { label: 'Find Blockage-Free Safe Route', path: '/routes', icon: <RouteCompassIcon className="h-4 w-4" /> },
       { label: 'Open Live Citizen Map', path: '/map', icon: <GpsPinIcon className="h-4 w-4" /> },
       { label: 'Open Settings & Glass Controls', path: '/settings', icon: <SettingsIcon className="h-4 w-4" /> },
-    ],
-    [],
-  );
+    ];
+    if (user.role === 'admin') {
+      base.splice(1, 0, {
+        label: 'Open Dispatch Queue & Map',
+        path: '/admin?section=dispatch',
+        icon: <FlowWorkspaceIcon className="h-4 w-4" />,
+      });
+    }
+    return base;
+  }, [user.role]);
 
   const matchingReports = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
@@ -98,6 +109,18 @@ export function CommandBarModal({ reports }: { reports: Report[] }) {
                   <span>{route.label}</span>
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setCommandOpen(false);
+                  setQuery('');
+                  void signOut().then(() => navigate('/', { replace: true }));
+                }}
+                className="glass-control flex items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left text-sm font-semibold text-rose-700"
+              >
+                <LogoutIcon className="h-4 w-4" />
+                <span>Log Out</span>
+              </button>
             </div>
           </div>
 
@@ -113,11 +136,15 @@ export function CommandBarModal({ reports }: { reports: Report[] }) {
               ) : (
                 matchingReports.map((report) => {
                   const meta = getCategoryMeta(report.category);
+                  const targetPath =
+                    user.role === 'admin'
+                      ? `/admin?report=${encodeURIComponent(report.id)}`
+                      : `/map?report=${encodeURIComponent(report.id)}`;
                   return (
                     <button
                       key={report.id}
                       type="button"
-                      onClick={() => go(`/admin?report=${encodeURIComponent(report.id)}`)}
+                      onClick={() => go(targetPath)}
                       className="glass-control flex w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-left"
                     >
                       <div className="flex min-w-0 items-center gap-2.5">

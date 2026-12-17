@@ -1,23 +1,34 @@
 // NOTE (Auth): In production, enforce municipality admin role check via Supabase Auth JWT claims / RLS before mounting /admin.
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
-import { SearchIcon } from '../../components/Icons';
+import { useNavigate, useSearchParams } from 'react-router';
+import { LogoutIcon, SearchIcon } from '../../components/Icons';
 import { CATEGORIES, DEPARTMENTS, getCategoryMeta } from '../../config/categories';
 import { useApp } from '../../core/AppContext';
 import type { CategoryId, Department, ReportStatus } from '../../core/types';
+import { AdminOverviewPanel } from './AdminOverviewPanel';
 import { AssignDropdown } from './AssignDropdown';
 import { ClusterMap } from './ClusterMap';
+import { Metrics } from './Metrics';
 import { ReportTable, formatRelativeAge, isSlaBreached } from './ReportTable';
 import { useAdminReports } from './useAdminReports';
 
 type LayoutView = 'split' | 'table' | 'map';
+type AdminSection = 'overview' | 'dispatch' | 'security';
 
 export function Dashboard() {
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { pushToast, setCommandOpen } = useApp();
+  const { user, signOut, pushToast, setCommandOpen } = useApp();
   const { reports, loading, error, refresh, assignDepartment, updateStatus } =
     useAdminReports();
 
+  const initialReportId = searchParams.get('report');
+  const initialSectionParam = searchParams.get('section');
+  const [adminSection, setAdminSection] = useState<AdminSection>(() => {
+    if (initialReportId || initialSectionParam === 'dispatch') return 'dispatch';
+    if (initialSectionParam === 'security') return 'security';
+    return 'overview';
+  });
   const [statusFilter, setStatusFilter] = useState<'all' | ReportStatus>('all');
   const [departmentFilter, setDepartmentFilter] = useState<'all' | 'unassigned' | Department>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | CategoryId>('all');
@@ -25,15 +36,17 @@ export function Dashboard() {
   const [searchQuery, setSearchQuery] = useState('');
   const [layoutView, setLayoutView] = useState<LayoutView>('split');
   const [inspectorOpen, setInspectorOpen] = useState(true);
-  const [selectedReportId, setSelectedReportId] = useState<string | null>(
-    searchParams.get('report'),
-  );
+  const [selectedReportId, setSelectedReportId] = useState<string | null>(initialReportId);
 
   useEffect(() => {
     const paramId = searchParams.get('report');
+    const sectionParam = searchParams.get('section');
     if (paramId) {
       setSelectedReportId(paramId);
+      setAdminSection('dispatch');
       setInspectorOpen(true);
+    } else if (sectionParam === 'dispatch' || sectionParam === 'security' || sectionParam === 'overview') {
+      setAdminSection(sectionParam);
     }
   }, [searchParams]);
 
@@ -138,6 +151,11 @@ export function Dashboard() {
     }
   };
 
+  const handleLogout = async () => {
+    await signOut();
+    navigate('/', { replace: true });
+  };
+
   const handleShareWorkspace = async () => {
     const url = selectedReport
       ? `${window.location.origin}/admin?report=${encodeURIComponent(selectedReport.id)}`
@@ -153,23 +171,56 @@ export function Dashboard() {
   return (
     <div className="space-y-4">
       {/* Floating Glass Workspace Header + Toolbar */}
-      <header className="glass-surface flex flex-col justify-between gap-3 rounded-[28px] px-5 py-4 md:flex-row md:items-center">
+      <header className="glass-surface flex flex-col justify-between gap-3 rounded-[28px] px-5 py-4 xl:flex-row xl:items-center">
         <div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-primary-ink text-xl font-bold tracking-tight sm:text-2xl">
-              Municipal Dispatch Workspace
+              Municipal Admin Workspace
             </h1>
             <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
               Live Sync
             </span>
+            <span className="glass-control rounded-full px-2.5 py-0.5 text-[11px] font-medium text-secondary-ink">
+              {user.name} · Administrator
+            </span>
           </div>
           <p className="text-secondary-ink mt-0.5 text-xs sm:text-sm">
-            Clustered road-blockage telemetry, priority queue, and crew routing
+            Analytics overview, clustered road-blockage telemetry, and crew dispatch
           </p>
         </div>
 
         {/* Floating Toolbar Controls */}
         <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="glass-control inline-flex items-center rounded-full p-1"
+            role="tablist"
+            aria-label="Admin workspace sections"
+          >
+            {([
+              { id: 'overview', label: 'Overview' },
+              { id: 'dispatch', label: 'Dispatch & Map' },
+              { id: 'security', label: 'Security & Usage' },
+            ] as const).map((tab) => {
+              const active = adminSection === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setAdminSection(tab.id)}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                    active
+                      ? 'bg-white/90 text-slate-900 shadow-sm'
+                      : 'text-secondary-ink hover:text-primary-ink'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
           <button
             type="button"
             onClick={() => setCommandOpen(true)}
@@ -180,30 +231,34 @@ export function Dashboard() {
             <kbd className="rounded border border-white/60 px-1.5 text-[10px]">⌘K</kbd>
           </button>
 
-          <div className="glass-control inline-flex items-center p-1" role="group" aria-label="Workspace layout">
-            {(['split', 'table', 'map'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setLayoutView(mode)}
-                className={`rounded-full px-3 py-1 text-xs font-semibold capitalize transition ${
-                  layoutView === mode
-                    ? 'bg-white/85 text-slate-900 shadow-sm'
-                    : 'text-secondary-ink hover:text-primary-ink'
-                }`}
-              >
-                {mode}
-              </button>
-            ))}
-          </div>
+          {adminSection === 'dispatch' ? (
+            <>
+              <div className="glass-control inline-flex items-center p-1" role="group" aria-label="Workspace layout">
+                {(['split', 'table', 'map'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setLayoutView(mode)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold capitalize transition ${
+                      layoutView === mode
+                        ? 'bg-white/85 text-slate-900 shadow-sm'
+                        : 'text-secondary-ink hover:text-primary-ink'
+                    }`}
+                  >
+                    {mode}
+                  </button>
+                ))}
+              </div>
 
-          <button
-            type="button"
-            onClick={() => setInspectorOpen((prev) => !prev)}
-            className="glass-control text-primary-ink rounded-full px-3.5 py-1.5 text-xs font-semibold"
-          >
-            {inspectorOpen ? 'Hide Inspector' : 'Show Inspector'}
-          </button>
+              <button
+                type="button"
+                onClick={() => setInspectorOpen((prev) => !prev)}
+                className="glass-control text-primary-ink rounded-full px-3.5 py-1.5 text-xs font-semibold"
+              >
+                {inspectorOpen ? 'Hide Inspector' : 'Show Inspector'}
+              </button>
+            </>
+          ) : null}
 
           <button
             type="button"
@@ -212,8 +267,34 @@ export function Dashboard() {
           >
             Share
           </button>
+
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            className="glass-control spring-press inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-500/10"
+          >
+            <LogoutIcon className="h-3.5 w-3.5" />
+            <span>Logout</span>
+          </button>
         </div>
       </header>
+
+      {adminSection !== 'dispatch' ? (
+        <AdminOverviewPanel
+          reports={reports}
+          openCount={metrics.openCount}
+          slaBreaches={metrics.slaBreaches}
+          focusSection={adminSection === 'security' ? 'security' : 'overview'}
+          onOpenDispatch={(reportId) => {
+            if (reportId) {
+              setSelectedReportId(reportId);
+              setInspectorOpen(true);
+            }
+            setAdminSection('dispatch');
+          }}
+        />
+      ) : (
+        <>
 
       {/* Metrics Strip */}
       <section aria-label="Dispatch metrics" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -367,6 +448,10 @@ export function Dashboard() {
           </aside>
         ) : null}
       </div>
+
+      <Metrics reports={reports} />
+        </>
+      )}
     </div>
   );
 }

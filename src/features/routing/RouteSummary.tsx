@@ -1,7 +1,13 @@
-import type { RoutingMode, ScoredRoute } from '../../core/types';
+import type { Report, RoutingMode, ScoredRoute } from '../../core/types';
+import {
+  CleanRouteBadge,
+  countWasteSpotsByRoute,
+  getCleanestRouteIds,
+} from '../cleanliness/CleanRouteTag';
 
 interface RouteSummaryProps {
   routes: ScoredRoute[];
+  reports?: Report[];
   mode: RoutingMode;
   destinationName: string;
   onToggleMode: (nextMode: RoutingMode) => void;
@@ -10,6 +16,7 @@ interface RouteSummaryProps {
 
 export function RouteSummary({
   routes,
+  reports = [],
   mode,
   destinationName,
   onToggleMode,
@@ -17,6 +24,11 @@ export function RouteSummary({
 }: RouteSummaryProps) {
   const bestRoute = routes.find((r) => r.isBest) ?? routes[0];
   if (!bestRoute) return null;
+
+  const wasteMap = countWasteSpotsByRoute(routes, reports);
+  const cleanestIds = getCleanestRouteIds(wasteMap);
+  const bestWasteSpots = wasteMap[bestRoute.id] ?? 0;
+  const bestIsCleanest = cleanestIds.has(bestRoute.id);
 
   const etaMinutes = Math.max(1, Math.round(bestRoute.duration / 60));
   const distanceKm = (bestRoute.distance / 1000).toFixed(1);
@@ -101,9 +113,16 @@ export function RouteSummary({
             </span>
           </div>
 
-          <span className="text-secondary-ink font-semibold">
-            {blockagesAvoided} blockage{blockagesAvoided === 1 ? '' : 's'} avoided
-          </span>
+          <div className="flex items-center gap-2">
+            <CleanRouteBadge
+              routeId={bestRoute.id}
+              wasteSpots={bestWasteSpots}
+              isCleanest={bestIsCleanest}
+            />
+            <span className="text-secondary-ink font-semibold">
+              {blockagesAvoided} blockage{blockagesAvoided === 1 ? '' : 's'} avoided
+            </span>
+          </div>
         </div>
       </div>
     </section>

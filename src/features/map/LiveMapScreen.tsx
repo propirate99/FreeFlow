@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import { Marker } from 'react-leaflet';
-import { useNavigate } from 'react-router';
-import { CameraIcon } from '../../components/Icons';
+import { useNavigate, useSearchParams } from 'react-router';
+import { CameraIcon, LogoutIcon } from '../../components/Icons';
 import { ROUTE_COLORS } from '../../config/categories';
 import { useApp } from '../../core/AppContext';
 import { haversineDistanceMeters } from '../../core/geo';
@@ -15,6 +15,7 @@ import type {
 } from '../../core/types';
 import { DEMO_FALLBACK_CENTER, MapView } from '../../ui/MapView';
 import { AlertBanner, type NearbyAlert } from '../alerts/AlertBanner';
+import { SEED_SHOPS, ShopOfferCard } from '../ads/ShopOfferCard';
 import { DestinationSearch } from '../routing/DestinationSearch';
 import {
   buildCachedDemoRoutes,
@@ -46,7 +47,8 @@ function createUserLocationIcon(): L.DivIcon {
 
 export function LiveMapScreen() {
   const navigate = useNavigate();
-  const { pushToast } = useApp();
+  const [searchParams] = useSearchParams();
+  const { user, signOut, pushToast } = useApp();
 
   const [userLocation, setUserLocation] = useState<LatLng>(DEMO_FALLBACK_CENTER);
   const [gpsNotice, setGpsNotice] = useState<string | null>(null);
@@ -101,6 +103,16 @@ export function LiveMapScreen() {
   const { reports, error: reportsError } = useRealtimeReports({
     onReportInserted: handleNewRealtimeReport,
   });
+
+  // If URL includes ?report=<id>, select it once reports load
+  useEffect(() => {
+    const paramId = searchParams.get('report');
+    if (!paramId) return;
+    const match = reports.find((r) => r.id === paramId);
+    if (match) {
+      setSelectedReport(match);
+    }
+  }, [reports, searchParams]);
 
   // If the currently inspected report gets resolved in real time, close its sheet
   useEffect(() => {
@@ -210,17 +222,30 @@ export function LiveMapScreen() {
           <div className="glass-surface-elevated flex items-center gap-1 rounded-full p-1">
             <button
               type="button"
-              onClick={() => navigate('/')}
+              onClick={() => navigate(user.role === 'admin' ? '/admin' : '/user')}
               className="rounded-full px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
             >
-              Home
+              {user.role === 'admin' ? 'Admin' : 'Home'}
             </button>
+            {user.role === 'admin' ? (
+              <button
+                type="button"
+                onClick={() => navigate('/admin?section=dispatch')}
+                className="rounded-full px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
+              >
+                Dispatch
+              </button>
+            ) : null}
             <button
               type="button"
-              onClick={() => navigate('/admin')}
-              className="rounded-full px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
+              onClick={() => {
+                void signOut().then(() => navigate('/', { replace: true }));
+              }}
+              aria-label="Logout"
+              className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-500/15"
             >
-              Admin
+              <LogoutIcon className="h-3.5 w-3.5" />
+              <span>Logout</span>
             </button>
           </div>
 
@@ -267,12 +292,20 @@ export function LiveMapScreen() {
       ) : destination && scoredRoutes.length > 0 ? (
         <RouteSummary
           routes={scoredRoutes}
+          reports={reports}
           mode={mode}
           destinationName={destination.display_name.split(',')[0] ?? 'Destination'}
           onToggleMode={(nextMode) => setMode(nextMode)}
           onClearRoute={handleClearRoute}
         />
-      ) : null}
+      ) : (
+        <div
+          className="pointer-events-none fixed bottom-4 left-3 z-30"
+          style={{ bottom: 'max(1rem, env(safe-area-inset-bottom))' }}
+        >
+          <ShopOfferCard userLocation={userLocation} shops={SEED_SHOPS} />
+        </div>
+      )}
     </div>
   );
 }

@@ -75,7 +75,40 @@ export function pointToPolylineDistanceMeters(
   return minDist;
 }
 
-/** Legacy helper aliases preserved for existing feature modules and tests */
+function toLatLngPoint(coord: LatLng | readonly [number, number]): LatLng {
+  return Array.isArray(coord)
+    ? { lat: coord[0], lng: coord[1] }
+    : (coord as LatLng);
+}
+
+/**
+ * Minimum distance in metres from point p to a polyline of either
+ * LatLng objects or [lat, lng] coordinate tuples.
+ */
+export function minDistanceToPolyline(
+  point: LatLng,
+  coords: readonly (LatLng | readonly [number, number])[],
+): number {
+  if (coords.length === 0) return Infinity;
+  if (coords.length === 1) {
+    return haversineDistanceMeters(point, toLatLngPoint(coords[0]));
+  }
+
+  let minDist = Infinity;
+  for (let i = 0; i < coords.length - 1; i += 1) {
+    const a = toLatLngPoint(coords[i]);
+    const b = toLatLngPoint(coords[i + 1]);
+    const dist = pointToSegmentDistanceMeters(point, a, b);
+    if (dist < minDist) {
+      minDist = dist;
+    }
+  }
+  return minDist;
+}
+
+/** Prompt & legacy helper aliases preserved for all feature modules and tests */
+export const haversine = haversineDistanceMeters;
+export const distanceToSegment = pointToSegmentDistanceMeters;
 export const distanceMeters = haversineDistanceMeters;
 export const distancePointToSegmentMeters = pointToSegmentDistanceMeters;
 export const distanceToPolylineMeters = pointToPolylineDistanceMeters;

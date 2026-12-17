@@ -5,10 +5,12 @@ import { registerAdsFeature } from '@features/ads';
 import { registerCleanlinessFeature } from '@features/cleanliness';
 import { LiveMapScreen, registerMapFeature } from '@features/map';
 import { registerRoutingFeature } from '@features/routing';
+import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AppShell } from './components/AppShell';
 import { CommandBarModal } from './components/CommandBarModal';
-import { AppProvider } from './core/AppContext';
+import { AppProvider, useApp } from './core/AppContext';
+import type { AccountRole } from './core/types';
 import { ActivityScreen } from './features/activity/ActivityScreen';
 import { Dashboard, registerAdminFeature } from './features/admin';
 import { useAdminReports } from './features/admin/useAdminReports';
@@ -26,23 +28,99 @@ if (FEATURE_FLAGS.enableShopOffers) registerAdsFeature();
 if (FEATURE_FLAGS.enableCleanRouteTag) registerCleanlinessFeature();
 if (FEATURE_FLAGS.enableAdminDashboard) registerAdminFeature();
 
+function RootEntry() {
+  const { isAuthenticated, user } = useApp();
+  if (!isAuthenticated) {
+    return <LoginScreen />;
+  }
+  return <Navigate to={user.role === 'admin' ? '/admin' : '/user'} replace />;
+}
+
+function RequireAuth({
+  children,
+  allowedRole,
+}: {
+  children: ReactNode;
+  allowedRole?: AccountRole;
+}) {
+  const { isAuthenticated, user } = useApp();
+  if (!isAuthenticated) {
+    return <Navigate to="/" replace />;
+  }
+  if (allowedRole && user.role !== allowedRole) {
+    return <Navigate to={user.role === 'admin' ? '/admin' : '/user'} replace />;
+  }
+  return <>{children}</>;
+}
+
 function AppRoutes() {
+  const { isAuthenticated } = useApp();
   const { reports } = useAdminReports();
 
   return (
     <AppShell>
       <Routes>
-        <Route path="/" element={<HomeDashboard />} />
-        <Route path="/map" element={<LiveMapScreen />} />
-        <Route path="/routes" element={<LiveMapScreen />} />
-        <Route path="/report" element={<ReportScreen />} />
-        <Route path="/admin" element={<Dashboard />} />
-        <Route path="/activity" element={<ActivityScreen />} />
-        <Route path="/settings" element={<SettingsScreen />} />
+        <Route path="/" element={<RootEntry />} />
         <Route path="/login" element={<LoginScreen />} />
+        <Route
+          path="/user"
+          element={
+            <RequireAuth>
+              <HomeDashboard />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/map"
+          element={
+            <RequireAuth>
+              <LiveMapScreen />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/routes"
+          element={
+            <RequireAuth>
+              <LiveMapScreen />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/report"
+          element={
+            <RequireAuth>
+              <ReportScreen />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/admin"
+          element={
+            <RequireAuth allowedRole="admin">
+              <Dashboard />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/activity"
+          element={
+            <RequireAuth>
+              <ActivityScreen />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <RequireAuth>
+              <SettingsScreen />
+            </RequireAuth>
+          }
+        />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      <CommandBarModal reports={reports} />
+      {isAuthenticated ? <CommandBarModal reports={reports} /> : null}
     </AppShell>
   );
 }

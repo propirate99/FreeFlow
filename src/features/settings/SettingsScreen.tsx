@@ -9,7 +9,7 @@ export function SettingsScreen() {
 
   const handleSignOut = async () => {
     await signOut();
-    navigate('/login');
+    navigate('/', { replace: true });
   };
 
   return (

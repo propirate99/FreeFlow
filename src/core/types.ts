@@ -95,6 +95,9 @@ export type Report = {
   created_at: string;
   assigned_at: string | null;
   resolved_at: string | null;
+  sla_due_at?: string | null;
+  cluster_id?: string | null;
+  ai_source?: 'gemini' | 'mock' | string | null;
 };
 
 export type ReportRow = {
@@ -166,6 +169,15 @@ export type ShopOffer = {
   distance_m?: number;
 };
 
+export interface Shop {
+  id: string;
+  name: string;
+  offer: string;
+  lat: number;
+  lng: number;
+  radius_m: number;
+}
+
 export type Database = {
   public: {
     Tables: {
@@ -226,10 +238,33 @@ export interface RouteOption {
   summary?: string;
 }
 
+export interface TupleRouteOption {
+  id: string;
+  distance: number; // meters
+  duration: number; // seconds
+  geometry: [number, number][]; // [lat, lng][]
+  summary?: string;
+}
+
 export interface ScoredRoute extends RouteOption {
   blockageCount: number;
   blockingReportIds: string[];
+  blockedReports?: string[];
+  penalty?: number;
+  isBlocked?: boolean;
+  timeSavedVsFastest?: number;
   cost: number;
+  isBest: boolean;
+}
+
+export interface ScoredTupleRoute extends TupleRouteOption {
+  blockageCount: number;
+  blockingReportIds: string[];
+  blockedReports: string[];
+  penalty: number;
+  cost: number;
+  isBlocked: boolean;
+  timeSavedVsFastest: number;
   isBest: boolean;
 }
 
@@ -294,10 +329,13 @@ export interface AppPreferences {
   anonymousReporting: boolean;
 }
 
+export type AccountRole = 'admin' | 'user';
+
 export interface AuthUser {
   id: string;
   name: string;
   email: string;
-  provider: 'apple' | 'google' | 'guest';
+  provider: 'apple' | 'google' | 'credentials' | 'guest';
+  role: AccountRole;
   avatarInitials: string;
 }

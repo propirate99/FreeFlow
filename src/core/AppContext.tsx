@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { isSupabaseConfigured, supabase } from './supabase';
-import type { AppPreferences, AppThemeMode, AuthUser } from './types';
+import type { AccountRole, AppPreferences, AppThemeMode, AuthUser } from './types';
 
 interface ToastItem {
   id: string;
@@ -16,12 +16,22 @@ interface ToastItem {
   tone: 'info' | 'success' | 'error';
 }
 
+export interface SignInIdentity {
+  email?: string;
+  name?: string;
+}
+
 interface AppContextValue {
   preferences: AppPreferences;
   resolvedTheme: 'light' | 'dark';
   updatePreference: <K extends keyof AppPreferences>(key: K, value: AppPreferences[K]) => void;
   user: AuthUser;
-  signInWithProvider: (provider: 'apple' | 'google') => Promise<void>;
+  isAuthenticated: boolean;
+  signInWithProvider: (
+    provider: 'apple' | 'google' | 'credentials',
+    role?: AccountRole,
+    identity?: SignInIdentity,
+  ) => Promise<AuthUser>;
   signOut: () => Promise<void>;
   commandOpen: boolean;
   setCommandOpen: (open: boolean) => void;
@@ -39,15 +49,17 @@ const DEFAULT_PREFERENCES: AppPreferences = {
   anonymousReporting: false,
 };
 
-const DEFAULT_USER: AuthUser = {
-  id: 'civic-guest-01',
-  name: 'Alex Rivera',
-  email: 'alex.rivera@freeflow.city',
-  provider: 'apple',
-  avatarInitials: 'AR',
+const GUEST_USER: AuthUser = {
+  id: 'guest',
+  name: 'Guest Citizen',
+  email: 'guest@freeflow.city',
+  provider: 'guest',
+  role: 'user',
+  avatarInitials: 'GC',
 };
 
 const PREFS_STORAGE_KEY = 'freeflow_prefs_v1';
+const AUTH_STORAGE_KEY = 'freeflow_auth_session_v1';
 
 const AppContext = createContext<AppContextValue | null>(null);
 
@@ -62,6 +74,43 @@ function loadStoredPreferences(): AppPreferences {
   }
 }
 
+function loadStoredSession(): AuthUser | null {
+  try {
+    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AuthUser>;
+    if (
+      typeof parsed.id === 'string' &&
+      typeof parsed.name === 'string' &&
+      typeof parsed.email === 'string' &&
+      (parsed.role === 'admin' || parsed.role === 'user') &&
+      parsed.provider !== 'guest'
+    ) {
+      return {
+        id: parsed.id,
+        name: parsed.name,
+        email: parsed.email,
+        role: parsed.role,
+        provider: parsed.provider ?? 'credentials',
+        avatarInitials:
+          typeof parsed.avatarInitials === 'string' && parsed.avatarInitials
+            ? parsed.avatarInitials
+            : 'FF',
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function computeInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'FF';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [preferences, setPreferences] = useState<AppPreferences>(loadStoredPreferences);
   const [systemDark, setSystemDark] = useState<boolean>(() =>
@@ -69,9 +118,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ? window.matchMedia('(prefers-color-scheme: dark)').matches
       : false,
   );
-  const [user, setUser] = useState<AuthUser>(DEFAULT_USER);
+  const [session, setSession] = useState<AuthUser | null>(loadStoredSession);
   const [commandOpen, setCommandOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const user = session ?? GUEST_USER;
+  const isAuthenticated = session !== null;
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -131,43 +183,66 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const signInWithProvider = useCallback(
-    async (provider: 'apple' | 'google') => {
-      if (isSupabaseConfigured && supabase) {
-        const { error } = await supabase.auth.signInWithOAuth({
-          provider,
-          options: { redirectTo: window.location.origin },
-        });
-        if (error) {
-          pushToast(error.message, 'error');
-          return;
-        }
-      }
-      setUser({
-        id: `demo-${provider}`,
-        name: 'Alex Rivera',
-        email: provider === 'apple' ? 'alex@icloud.com' : 'alex.rivera@gmail.com',
+    async (
+      provider: 'apple' | 'google' | 'credentials',
+      role: AccountRole = 'user',
+      identity?: SignInIdentity,
+    ): Promise<AuthUser> => {
+      const defaultName = role === 'admin' ? 'Vishnu G' : 'Alex Rivera';
+      const defaultEmail =
+        role === 'admin'
+          ? 'vishnu.g@freeflow.city'
+          : provider === 'apple'
+            ? 'alex@icloud.com'
+            : provider === 'google'
+              ? 'alex.rivera@gmail.com'
+              : 'citizen@freeflow.city';
+
+      const email = identity?.email?.trim() || defaultEmail;
+      const derivedFromEmail = email.includes('@') ? email.split('@')[0].replace(/[._-]+/g, ' ') : '';
+      const rawName = identity?.name?.trim() || (identity?.email ? derivedFromEmail : defaultName);
+      const formattedName = rawName
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((part) => part[0].toUpperCase() + part.slice(1))
+        .join(' ') || defaultName;
+
+      const nextUser: AuthUser = {
+        id: `${role}-${provider}-${Date.now()}`,
+        name: formattedName,
+        email,
         provider,
-        avatarInitials: 'AR',
-      });
-      pushToast(
-        `Signed in with ${provider === 'apple' ? 'Apple' : 'Google'}`,
-        'success',
-      );
+        role,
+        avatarInitials: computeInitials(formattedName),
+      };
+
+      try {
+        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextUser));
+      } catch {
+        // Ignore storage quota issues
+      }
+      setSession(nextUser);
+
+      const roleLabel = role === 'admin' ? 'Administrator' : 'Citizen User';
+      const providerLabel =
+        provider === 'apple' ? 'Apple' : provider === 'google' ? 'Google' : 'FreeFlow ID';
+      pushToast(`Signed in as ${roleLabel} via ${providerLabel}`, 'success');
+      return nextUser;
     },
     [pushToast],
   );
 
   const signOut = useCallback(async () => {
     if (isSupabaseConfigured && supabase) {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut().catch(() => undefined);
     }
-    setUser({
-      id: 'guest',
-      name: 'Guest Citizen',
-      email: 'guest@freeflow.city',
-      provider: 'guest',
-      avatarInitials: 'GC',
-    });
+    try {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+    } catch {
+      // Ignore storage access errors
+    }
+    setSession(null);
+    setCommandOpen(false);
     pushToast('Signed out of FreeFlow', 'info');
   }, [pushToast]);
 
@@ -177,6 +252,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       resolvedTheme,
       updatePreference,
       user,
+      isAuthenticated,
       signInWithProvider,
       signOut,
       commandOpen,
@@ -190,6 +266,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       resolvedTheme,
       updatePreference,
       user,
+      isAuthenticated,
       signInWithProvider,
       signOut,
       commandOpen,

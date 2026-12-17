@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useApp } from '../core/AppContext';
 import {
@@ -7,9 +7,11 @@ import {
   FreeFlowMark,
   GpsPinIcon,
   HomeIcon,
+  LogoutIcon,
   PlusIcon,
   RouteCompassIcon,
   SettingsIcon,
+  ShieldIcon,
 } from './Icons';
 
 interface NavItem {
@@ -19,42 +21,99 @@ interface NavItem {
   icon: ReactNode;
 }
 
-const DESKTOP_NAV_ITEMS: NavItem[] = [
-  { id: 'home', label: 'Home', path: '/', icon: <HomeIcon className="h-5 w-5" /> },
-  { id: 'admin', label: 'Workspace', path: '/admin', icon: <FlowWorkspaceIcon className="h-5 w-5" /> },
-  { id: 'routes', label: 'Safe Routes', path: '/routes', icon: <RouteCompassIcon className="h-5 w-5" /> },
-  { id: 'map', label: 'Live Map', path: '/map', icon: <GpsPinIcon className="h-5 w-5" /> },
-  { id: 'activity', label: 'Activity', path: '/activity', icon: <ActivityIcon className="h-5 w-5" /> },
-  { id: 'settings', label: 'Settings', path: '/settings', icon: <SettingsIcon className="h-5 w-5" /> },
-];
-
-const MOBILE_NAV_ITEMS: NavItem[] = [
-  { id: 'home', label: 'Home', path: '/', icon: <HomeIcon className="h-5 w-5" /> },
-  { id: 'map', label: 'Live Map', path: '/map', icon: <GpsPinIcon className="h-5 w-5" /> },
-  { id: 'admin', label: 'Workspace', path: '/admin', icon: <FlowWorkspaceIcon className="h-5 w-5" /> },
-  { id: 'settings', label: 'Settings', path: '/settings', icon: <SettingsIcon className="h-5 w-5" /> },
-];
+function isNavItemActive(itemPath: string, pathname: string, search: string): boolean {
+  const [basePath, query] = itemPath.split('?');
+  if (!pathname.startsWith(basePath) && !(basePath === '/' && pathname === '/')) {
+    return false;
+  }
+  if (basePath === '/admin' && !query) {
+    return !search.includes('section=dispatch') && !search.includes('section=security');
+  }
+  if (!query) {
+    return pathname === basePath;
+  }
+  return search.includes(query);
+}
 
 export function AppShell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, toasts, dismissToast } = useApp();
+  const { user, isAuthenticated, signOut, toasts, dismissToast } = useApp();
   const [avatarOpen, setAvatarOpen] = useState(false);
 
+  const desktopNavItems = useMemo<NavItem[]>(() => {
+    if (user.role === 'admin') {
+      return [
+        { id: 'overview', label: 'Overview', path: '/admin', icon: <HomeIcon className="h-5 w-5" /> },
+        {
+          id: 'dispatch',
+          label: 'Dispatch & Map',
+          path: '/admin?section=dispatch',
+          icon: <FlowWorkspaceIcon className="h-5 w-5" />,
+        },
+        {
+          id: 'security',
+          label: 'Security & Usage',
+          path: '/admin?section=security',
+          icon: <ShieldIcon className="h-5 w-5" />,
+        },
+        { id: 'map', label: 'Live Map', path: '/map', icon: <GpsPinIcon className="h-5 w-5" /> },
+        { id: 'settings', label: 'Settings', path: '/settings', icon: <SettingsIcon className="h-5 w-5" /> },
+      ];
+    }
+
+    return [
+      { id: 'user-home', label: 'Home', path: '/user', icon: <HomeIcon className="h-5 w-5" /> },
+      { id: 'routes', label: 'Safe Routes', path: '/routes', icon: <RouteCompassIcon className="h-5 w-5" /> },
+      { id: 'map', label: 'Live Map', path: '/map', icon: <GpsPinIcon className="h-5 w-5" /> },
+      { id: 'activity', label: 'Activity', path: '/activity', icon: <ActivityIcon className="h-5 w-5" /> },
+      { id: 'settings', label: 'Settings', path: '/settings', icon: <SettingsIcon className="h-5 w-5" /> },
+    ];
+  }, [user.role]);
+
+  const mobileNavItems = useMemo<NavItem[]>(() => {
+    if (user.role === 'admin') {
+      return [
+        { id: 'overview', label: 'Overview', path: '/admin', icon: <HomeIcon className="h-5 w-5" /> },
+        {
+          id: 'dispatch',
+          label: 'Dispatch',
+          path: '/admin?section=dispatch',
+          icon: <FlowWorkspaceIcon className="h-5 w-5" />,
+        },
+        { id: 'map', label: 'Map', path: '/map', icon: <GpsPinIcon className="h-5 w-5" /> },
+        { id: 'settings', label: 'Settings', path: '/settings', icon: <SettingsIcon className="h-5 w-5" /> },
+      ];
+    }
+
+    return [
+      { id: 'user-home', label: 'Home', path: '/user', icon: <HomeIcon className="h-5 w-5" /> },
+      { id: 'map', label: 'Live Map', path: '/map', icon: <GpsPinIcon className="h-5 w-5" /> },
+      { id: 'activity', label: 'Activity', path: '/activity', icon: <ActivityIcon className="h-5 w-5" /> },
+      { id: 'settings', label: 'Settings', path: '/settings', icon: <SettingsIcon className="h-5 w-5" /> },
+    ];
+  }, [user.role]);
+
   const isFullBleedRoute =
-    location.pathname === '/report' ||
+    !isAuthenticated ||
+    location.pathname === '/' ||
     location.pathname === '/login' ||
+    location.pathname === '/report' ||
     location.pathname === '/map' ||
     location.pathname === '/routes';
 
   const activeIndex = Math.max(
     0,
-    DESKTOP_NAV_ITEMS.findIndex((item) =>
-      item.path === '/'
-        ? location.pathname === '/'
-        : location.pathname.startsWith(item.path),
+    desktopNavItems.findIndex((item) =>
+      isNavItemActive(item.path, location.pathname, location.search),
     ),
   );
+
+  const handleLogout = async () => {
+    setAvatarOpen(false);
+    await signOut();
+    navigate('/', { replace: true });
+  };
 
   if (isFullBleedRoute) {
     return (
@@ -66,6 +125,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   }
 
+  const brandHomePath = user.role === 'admin' ? '/admin' : '/user';
+
   return (
     <div className="relative min-h-screen w-full">
       <div className="ambient-mesh" />
@@ -74,14 +135,14 @@ export function AppShell({ children }: { children: ReactNode }) {
       <aside className="fixed left-4 top-4 bottom-4 z-30 hidden w-64 flex-col justify-between rounded-[30px] p-4 lg:flex glass-surface">
         <div>
           <div className="flex items-center justify-between px-2 py-1">
-            <Link to="/" className="flex items-center gap-2.5">
+            <Link to={brandHomePath} className="flex items-center gap-2.5">
               <FreeFlowMark className="h-9 w-9 shadow-sm" />
               <div>
                 <span className="text-primary-ink block text-base font-bold tracking-tight">
                   FreeFlow
                 </span>
                 <span className="text-secondary-ink block text-[11px] font-medium">
-                  Civic Flow OS
+                  {user.role === 'admin' ? 'Admin Control' : 'Civic Flow OS'}
                 </span>
               </div>
             </Link>
@@ -103,11 +164,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               className="pointer-events-none absolute left-0 right-0 h-11 rounded-2xl border border-white/70 bg-white/55 shadow-sm transition-transform duration-300 ease-out"
               style={{ transform: `translateY(${activeIndex * 48}px)` }}
             />
-            {DESKTOP_NAV_ITEMS.map((item) => {
-              const active =
-                item.path === '/'
-                  ? location.pathname === '/'
-                  : location.pathname.startsWith(item.path);
+            {desktopNavItems.map((item) => {
+              const active = isNavItemActive(item.path, location.pathname, location.search);
               return (
                 <Link
                   key={item.id}
@@ -126,10 +184,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
         </div>
 
-        {/* User Avatar Menu */}
-        <div className="relative">
+        {/* User / Admin Avatar Footer + Logout Action */}
+        <div className="relative space-y-2">
           {avatarOpen ? (
-            <div className="glass-surface-elevated absolute bottom-16 left-0 right-0 rounded-2xl p-2 shadow-xl">
+            <div className="glass-surface-elevated absolute bottom-24 left-0 right-0 rounded-2xl p-2 shadow-xl">
               <button
                 type="button"
                 onClick={() => {
@@ -148,24 +206,45 @@ export function AppShell({ children }: { children: ReactNode }) {
                 }}
                 className="text-primary-ink block w-full rounded-xl px-3 py-2 text-left text-xs font-medium hover:bg-white/40"
               >
-                Switch Account / Sign In
+                Switch Account / Role
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                className="block w-full rounded-xl px-3 py-2 text-left text-xs font-semibold text-rose-700 hover:bg-rose-500/10"
+              >
+                Logout
               </button>
             </div>
           ) : null}
 
-          <button
-            type="button"
-            onClick={() => setAvatarOpen((prev) => !prev)}
-            className="glass-control flex w-full items-center gap-3 rounded-2xl p-2.5 text-left"
-          >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-indigo-600 text-xs font-bold text-white">
-              {user.avatarInitials}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-primary-ink truncate text-xs font-semibold">{user.name}</p>
-              <p className="text-secondary-ink truncate text-[11px]">{user.email}</p>
-            </div>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setAvatarOpen((prev) => !prev)}
+              className="glass-control flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-2.5 text-left"
+            >
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-400 via-sky-500 to-cyan-400 text-xs font-bold text-slate-900 shadow-sm">
+                {user.avatarInitials}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-primary-ink truncate text-xs font-semibold">{user.name}</p>
+                <p className="text-secondary-ink truncate text-[11px]">
+                  {user.role === 'admin' ? 'Administrator' : 'Citizen User'}
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              title="Logout"
+              aria-label="Logout"
+              className="glass-control spring-press flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-rose-700 hover:bg-rose-500/10"
+            >
+              <LogoutIcon className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -180,11 +259,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         className="fixed bottom-3 left-3 right-3 z-40 mx-auto flex max-w-md items-center justify-between rounded-full px-2.5 py-2 glass-surface-elevated lg:hidden"
         style={{ marginBottom: 'env(safe-area-inset-bottom)' }}
       >
-        {MOBILE_NAV_ITEMS.slice(0, 2).map((item) => {
-          const active =
-            item.path === '/'
-              ? location.pathname === '/'
-              : location.pathname.startsWith(item.path);
+        {mobileNavItems.slice(0, 2).map((item) => {
+          const active = isNavItemActive(item.path, location.pathname, location.search);
           return (
             <Link
               key={item.id}
@@ -210,8 +286,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <PlusIcon className="h-6 w-6" />
         </button>
 
-        {MOBILE_NAV_ITEMS.slice(2).map((item) => {
-          const active = location.pathname.startsWith(item.path);
+        {mobileNavItems.slice(2).map((item) => {
+          const active = isNavItemActive(item.path, location.pathname, location.search);
           return (
             <Link
               key={item.id}

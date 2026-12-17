@@ -378,3 +378,387 @@ html[data-theme='dark'] .ambient-mesh {
     opacity: 0;
   }
 }
+
+/* ==========================================================================
+   Scoped Liquid Glass Login Stage (.ff-login-*) — zero conflict with .ff-*
+   ========================================================================== */
+.ff-login-stage {
+  --ff-login-font: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif;
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 20px;
+  overflow: hidden;
+  font-family: var(--ff-login-font);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.ff-login-bg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 0;
+  background: linear-gradient(160deg, #e3edff 0%, #ebe8ff 48%, #e0f5ff 100%);
+}
+
+html[data-theme='dark'] .ff-login-bg {
+  background: linear-gradient(160deg, #0b1120 0%, #141a33 50%, #0d1d2e 100%);
+}
+
+.ff-login-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(48px);
+  will-change: transform;
+}
+
+.ff-login-blob--a {
+  width: 760px;
+  height: 760px;
+  left: -14%;
+  top: -30%;
+  background: radial-gradient(circle, rgba(96, 160, 255, 0.78) 0%, rgba(96, 160, 255, 0) 68%);
+  animation: ffLoginDriftA 30s ease-in-out infinite alternate;
+}
+
+.ff-login-blob--b {
+  width: 700px;
+  height: 700px;
+  right: -12%;
+  bottom: -30%;
+  background: radial-gradient(circle, rgba(176, 156, 255, 0.75) 0%, rgba(176, 156, 255, 0) 68%);
+  animation: ffLoginDriftB 36s ease-in-out infinite alternate;
+}
+
+.ff-login-blob--c {
+  width: 600px;
+  height: 600px;
+  right: 6%;
+  top: -24%;
+  background: radial-gradient(circle, rgba(110, 224, 255, 0.7) 0%, rgba(110, 224, 255, 0) 68%);
+  animation: ffLoginDriftC 32s ease-in-out infinite alternate;
+}
+
+.ff-login-blob--d {
+  width: 640px;
+  height: 640px;
+  left: -4%;
+  bottom: -28%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0) 66%);
+  animation: ffLoginDriftD 40s ease-in-out infinite alternate;
+}
+
+.ff-login-blob--e {
+  width: 420px;
+  height: 420px;
+  left: 38%;
+  top: 30%;
+  background: radial-gradient(circle, rgba(150, 190, 255, 0.55) 0%, rgba(150, 190, 255, 0) 68%);
+  animation: ffLoginDriftE 26s ease-in-out infinite alternate;
+}
+
+html[data-theme='dark'] .ff-login-blob--d {
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.25) 0%, rgba(56, 189, 248, 0) 66%);
+}
+
+@keyframes ffLoginDriftA {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(14%, 10%, 0) scale(1.12); }
+}
+
+@keyframes ffLoginDriftB {
+  0% { transform: translate3d(0, 0, 0) scale(1.05); }
+  100% { transform: translate3d(-16%, -12%, 0) scale(0.94); }
+}
+
+@keyframes ffLoginDriftC {
+  0% { transform: translate3d(0, 0, 0) scale(0.95); }
+  100% { transform: translate3d(-12%, 16%, 0) scale(1.1); }
+}
+
+@keyframes ffLoginDriftD {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(18%, -10%, 0) scale(1.15); }
+}
+
+@keyframes ffLoginDriftE {
+  0% { transform: translate3d(-8%, -6%, 0) scale(1); }
+  100% { transform: translate3d(10%, 8%, 0) scale(1.08); }
+}
+
+.ff-login-orb {
+  position: absolute;
+  border-radius: 50%;
+  will-change: transform;
+}
+
+.ff-login-orb--a {
+  width: 200px;
+  height: 200px;
+  left: calc(50% - 330px);
+  top: calc(50% - 250px);
+  background:
+    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0) 30%),
+    linear-gradient(145deg, #8bbaff 0%, #a897ff 100%);
+  box-shadow: inset 0 -12px 30px rgba(70, 90, 220, 0.25), 0 20px 50px rgba(70, 110, 230, 0.25);
+  animation: ffLoginFloatA 14s ease-in-out infinite alternate;
+}
+
+.ff-login-orb--b {
+  width: 150px;
+  height: 150px;
+  left: calc(50% + 150px);
+  top: calc(50% + 120px);
+  background:
+    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0) 30%),
+    linear-gradient(145deg, #7fe4ff 0%, #6aa4ff 100%);
+  box-shadow: inset 0 -10px 24px rgba(40, 110, 220, 0.25), 0 16px 40px rgba(60, 140, 230, 0.25);
+  animation: ffLoginFloatB 17s ease-in-out infinite alternate;
+}
+
+.ff-login-orb--c {
+  width: 90px;
+  height: 90px;
+  left: calc(50% + 190px);
+  top: calc(50% - 210px);
+  background:
+    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0) 32%),
+    linear-gradient(145deg, #c4b4ff 0%, #9ec2ff 100%);
+  box-shadow: inset 0 -8px 18px rgba(100, 90, 220, 0.22), 0 12px 30px rgba(110, 110, 230, 0.22);
+  animation: ffLoginFloatC 12s ease-in-out infinite alternate;
+}
+
+@keyframes ffLoginFloatA {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(46px, 38px, 0); }
+}
+
+@keyframes ffLoginFloatB {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-40px, -34px, 0); }
+}
+
+@keyframes ffLoginFloatC {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-26px, 30px, 0); }
+}
+
+.ff-login-card {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 420px;
+  padding: 36px 32px 28px;
+  border-radius: 36px;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.28);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow:
+    0 1px 1px rgba(24, 48, 110, 0.05),
+    0 4px 8px rgba(24, 48, 110, 0.05),
+    0 12px 24px rgba(24, 48, 110, 0.07),
+    0 32px 64px rgba(24, 48, 110, 0.12),
+    0 64px 120px rgba(24, 48, 110, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    inset 0 0 28px rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.25);
+  animation: ffLoginRise 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+html[data-theme='dark'] .ff-login-card {
+  background: rgba(24, 30, 48, 0.62);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.ff-login-card::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  z-index: -1;
+  background: linear-gradient(
+    140deg,
+    rgba(255, 255, 255, 0.95) 0%,
+    rgba(255, 255, 255, 0.18) 28%,
+    rgba(255, 255, 255, 0) 55%,
+    rgba(255, 255, 255, 0.28) 80%,
+    rgba(255, 255, 255, 0.75) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+.ff-login-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: -1;
+  background: radial-gradient(
+    320px circle at var(--mx, 28%) var(--my, 0%),
+    rgba(255, 255, 255, 0.38),
+    rgba(255, 255, 255, 0) 62%
+  );
+  opacity: 0.55;
+  transition: opacity 0.5s ease;
+}
+
+.ff-login-card:hover::after {
+  opacity: 1;
+}
+
+@keyframes ffLoginRise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ff-login-badge {
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 18px;
+  border-radius: 19px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.35) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow:
+    0 1px 1px rgba(24, 48, 110, 0.06),
+    0 8px 18px rgba(40, 80, 200, 0.18),
+    inset 0 1px 0 #fff,
+    inset 0 -8px 16px rgba(120, 150, 255, 0.12);
+}
+
+.ff-login-btn {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 52px;
+  padding: 0 22px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  font: 600 15.5px/1 var(--ff-login-font);
+  letter-spacing: -0.012em;
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  transition:
+    transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.28s ease,
+    background 0.28s ease,
+    filter 0.28s ease;
+}
+
+.ff-login-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: -1;
+  background: radial-gradient(
+    130px circle at var(--mx, 50%) var(--my, 0%),
+    rgba(255, 255, 255, 0.34),
+    rgba(255, 255, 255, 0) 70%
+  );
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.ff-login-btn--apple {
+  color: #fff;
+  background: linear-gradient(180deg, rgba(52, 58, 78, 0.92) 0%, rgba(10, 14, 28, 0.95) 100%);
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow:
+    0 1px 1px rgba(8, 16, 40, 0.18),
+    0 6px 14px rgba(8, 16, 40, 0.22),
+    0 14px 30px rgba(8, 16, 40, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.ff-login-btn--google {
+  color: #0f1b3d;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.65));
+  border-color: rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 1px 1px rgba(20, 40, 90, 0.06),
+    0 6px 14px rgba(20, 40, 90, 0.1),
+    0 14px 30px rgba(20, 40, 90, 0.08),
+    inset 0 1px 0 #fff;
+}
+
+.ff-login-btn--google::after {
+  background: radial-gradient(
+    130px circle at var(--mx, 50%) var(--my, 0%),
+    rgba(110, 160, 255, 0.22),
+    rgba(110, 160, 255, 0) 70%
+  );
+}
+
+@media (hover: hover) {
+  .ff-login-btn:hover { transform: translateY(-1px); }
+  .ff-login-btn:hover::after { opacity: 1; }
+}
+
+.ff-login-btn:active {
+  transform: scale(0.98);
+}
+
+/* ==========================================================================
+   Scoped Admin Overview Dashboard Styles (.ff-admin-*)
+   ========================================================================== */
+.ff-admin-meter {
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(11, 23, 51, 0.09);
+  overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(11, 23, 51, 0.06);
+}
+
+html[data-theme='dark'] .ff-admin-meter {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.ff-admin-meter > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #7fb6ff, #2f6fe4);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+.ff-admin-meter > i.is-warn {
+  background: linear-gradient(90deg, #ffc78a, #d9822b);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ff-login-blob,
+  .ff-login-orb,
+  .ff-login-card,
+  .ambient-mesh::before,
+  .ambient-mesh::after {
+    animation: none;
+  }
+}

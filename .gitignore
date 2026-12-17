@@ -63,3 +63,6 @@ Thumbs.db
 # Temporary files
 tmp/
 temp/
+
+# Source export archives
+*.zip

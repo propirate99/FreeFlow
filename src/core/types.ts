@@ -32,7 +32,14 @@ export type Department =
 
 export type ReportType = 'blockage' | 'cleanliness';
 
-export type ReportStatus = 'open' | 'assigned' | 'in_progress' | 'resolved' | 'rejected';
+export type AiStatus = 'pending' | 'processing' | 'completed' | 'failed' | 'rejected';
+export type ReportStatus =
+  | 'pending_ai'
+  | 'open'
+  | 'assigned'
+  | 'in_progress'
+  | 'resolved'
+  | 'rejected';
 export type PayoutStatus = 'pending' | 'approved' | 'paid';
 export type BusinessSize = 'small' | 'medium' | 'enterprise';
 export type ShopCategory = 'cafe' | 'pharmacy' | 'grocery' | 'repair' | 'restaurant' | 'retail';
@@ -115,6 +122,11 @@ export type Report = {
   payout_status?: PayoutStatus;
   cluster_id?: string | null;
   ai_source?: 'gemini' | 'mock' | string | null;
+  ai_status?: AiStatus;
+  user_hint_category?: string | null;
+  analyzed_at?: string | null;
+  notified_at?: string | null;
+  alert_radius_m?: number;
 };
 
 export type ReportRow = {
@@ -131,6 +143,12 @@ export type ReportRow = {
   severity: number;
   is_real?: boolean;
   ai_description: string | null;
+  ai_source?: string | null;
+  ai_status?: AiStatus;
+  user_hint_category?: string | null;
+  analyzed_at?: string | null;
+  notified_at?: string | null;
+  alert_radius_m?: number;
   road_blocked?: boolean;
   sla_deadline?: string | null;
   reward_points?: number;
@@ -162,6 +180,12 @@ export type ReportInsert = {
   severity?: number;
   is_real?: boolean;
   ai_description?: string | null;
+  ai_source?: string | null;
+  ai_status?: AiStatus;
+  user_hint_category?: string | null;
+  analyzed_at?: string | null;
+  notified_at?: string | null;
+  alert_radius_m?: number;
   road_blocked?: boolean;
   sla_deadline?: string | null;
   reward_points?: number;
@@ -179,8 +203,18 @@ export type ReportInsert = {
 };
 
 export type ReportUpdate = {
+  category?: string;
+  type?: ReportType;
   department?: string | null;
   status?: ReportStatus;
+  ai_status?: AiStatus;
+  ai_source?: string | null;
+  is_real?: boolean;
+  road_blocked?: boolean;
+  user_hint_category?: string | null;
+  analyzed_at?: string | null;
+  notified_at?: string | null;
+  alert_radius_m?: number;
   assigned_at?: string | null;
   resolved_at?: string | null;
   severity?: number;
@@ -189,6 +223,19 @@ export type ReportUpdate = {
   after_image_url?: string | null;
   resolution_image_url?: string | null;
   payout_status?: PayoutStatus;
+};
+
+export type AreaNotificationRow = {
+  id: string;
+  report_id: string;
+  target_user_id: string | null;
+  category: string;
+  severity: number;
+  title: string;
+  body: string;
+  radius_m: number;
+  geom?: string;
+  created_at: string;
 };
 
 export type ShopOffer = {
@@ -244,6 +291,12 @@ export type Database = {
         Row: ShopInsert & { id: string; created_at: string };
         Insert: ShopInsert;
         Update: Partial<ShopInsert>;
+        Relationships: [];
+      };
+      area_notifications: {
+        Row: AreaNotificationRow;
+        Insert: Omit<AreaNotificationRow, 'id' | 'created_at'>;
+        Update: Partial<AreaNotificationRow>;
         Relationships: [];
       };
     };
@@ -416,7 +469,7 @@ export interface SubmitReportInput {
   lat: number;
   lng: number;
   accuracy: number;
-  category: CategoryId;
+  category?: CategoryId | null;
   image_hash?: string;
   client_id?: string;
 }

@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { LogoutIcon, SearchIcon } from '../../components/Icons';
 import { CATEGORIES, DEPARTMENTS, getCategoryMeta } from '../../config/categories';
 import { useApp } from '../../core/AppContext';
+import { isReportVerifiedDispatchable } from '../../core/reportStatus';
 import type { CategoryId, Department, Report, ReportStatus } from '../../core/types';
 import { AdminOverviewPanel } from './AdminOverviewPanel';
 import { ClusterMap } from './ClusterMap';
@@ -54,13 +55,23 @@ export function Dashboard() {
     }
   }, [searchParams]);
 
+  const pendingAiCount = useMemo(
+    () => reports.filter((r) => r.status === 'pending_ai').length,
+    [reports],
+  );
+
+  const verifiedReports = useMemo(
+    () => reports.filter(isReportVerifiedDispatchable),
+    [reports],
+  );
+
   const metrics = useMemo(() => {
-    const openCount = reports.filter((r) => r.status === 'open').length;
-    const assignedCount = reports.filter(
+    const openCount = verifiedReports.filter((r) => r.status === 'open').length;
+    const assignedCount = verifiedReports.filter(
       (r) => r.status === 'assigned' || r.status === 'in_progress',
     ).length;
-    const resolvedList = reports.filter((r) => r.status === 'resolved' && r.resolved_at);
-    const slaBreaches = reports.filter(isSlaBreached).length;
+    const resolvedList = verifiedReports.filter((r) => r.status === 'resolved' && r.resolved_at);
+    const slaBreaches = verifiedReports.filter(isSlaBreached).length;
 
     let avgClearanceLabel = '—';
     if (resolvedList.length > 0) {
@@ -79,8 +90,7 @@ export function Dashboard() {
 
     let paidPayoutInr = 0;
     let pendingPayoutInr = 0;
-    for (const r of reports) {
-      if (r.status === 'rejected') continue;
+    for (const r of verifiedReports) {
       const amt = r.worker_payout_inr ?? 200 + Math.max(1, r.severity) * 150;
       if (r.status === 'resolved' || r.payout_status === 'paid') {
         paidPayoutInr += amt;
@@ -98,14 +108,18 @@ export function Dashboard() {
       paidPayoutInr,
       pendingPayoutInr,
     };
-  }, [reports]);
+  }, [verifiedReports]);
 
   const filteredReports = useMemo(() => {
     const cutoff = Date.now() - 24 * 3_600_000;
     const trimmed = searchQuery.trim().toLowerCase();
 
     return reports.filter((report) => {
-      if (statusFilter !== 'all' && report.status !== statusFilter) return false;
+      if (statusFilter === 'all') {
+        if (!isReportVerifiedDispatchable(report)) return false;
+      } else if (report.status !== statusFilter) {
+        return false;
+      }
       if (departmentFilter === 'unassigned' && report.department !== null) return false;
       if (
         departmentFilter !== 'all' &&
@@ -198,6 +212,18 @@ export function Dashboard() {
             <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
               Live Sync
             </span>
+            {pendingAiCount > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setAdminSection('dispatch');
+                  setStatusFilter('pending_ai');
+                }}
+                className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-500/25"
+              >
+                ⏳ {pendingAiCount} Queued in AI
+              </button>
+            ) : null}
             <span className="glass-control rounded-full px-2.5 py-0.5 text-[11px] font-medium text-secondary-ink">
               {user.name} · Administrator
             </span>
@@ -299,7 +325,7 @@ export function Dashboard() {
 
       {adminSection !== 'dispatch' ? (
         <AdminOverviewPanel
-          reports={reports}
+          reports={verifiedReports}
           openCount={metrics.openCount}
           slaBreaches={metrics.slaBreaches}
           focusSection={adminSection === 'security' ? 'security' : 'overview'}
@@ -348,11 +374,13 @@ export function Dashboard() {
           onChange={(e) => setStatusFilter(e.target.value as 'all' | ReportStatus)}
           className="glass-control text-primary-ink rounded-full px-3.5 py-2 text-xs font-medium outline-none"
         >
-          <option value="all">All statuses</option>
+          <option value="all">Verified active &amp; resolved</option>
           <option value="open">Open</option>
           <option value="assigned">Assigned</option>
           <option value="in_progress">In progress</option>
           <option value="resolved">Resolved</option>
+          <option value="pending_ai">AI Pending ({pendingAiCount})</option>
+          <option value="rejected">Rejected (Fake)</option>
         </select>
 
         <select
@@ -475,7 +503,7 @@ export function Dashboard() {
         ) : null}
       </div>
 
-      <Metrics reports={reports} />
+      <Metrics reports={verifiedReports} />
         </>
       )}
 

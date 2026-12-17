@@ -4,6 +4,7 @@ import { EmptyState, GlassCardSkeleton } from '../../components/GlassSkeleton';
 import { ActivityIcon, CameraIcon } from '../../components/Icons';
 import { getCategoryMeta } from '../../config/categories';
 import { useApp } from '../../core/AppContext';
+import { isReportVerifiedDispatchable } from '../../core/reportStatus';
 import type { ReportType } from '../../core/types';
 import { formatRelativeAge } from '../admin/ReportTable';
 import { useAdminReports } from '../admin/useAdminReports';
@@ -15,8 +16,9 @@ export function ActivityScreen() {
   const [filterType, setFilterType] = useState<'all' | ReportType>('all');
 
   const items = useMemo(() => {
-    if (filterType === 'all') return reports;
-    return reports.filter((r) => r.type === filterType);
+    const verified = reports.filter(isReportVerifiedDispatchable);
+    if (filterType === 'all') return verified;
+    return verified.filter((r) => r.type === filterType);
   }, [reports, filterType]);
 
   return (

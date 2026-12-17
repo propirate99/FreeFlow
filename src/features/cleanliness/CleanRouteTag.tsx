@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { minDistanceToPolyline } from '@core/geo';
+import { isReportVerifiedActive } from '@core/reportStatus';
 import type { Report, ScoredRoute, ScoredTupleRoute } from '@core/types';
 
 const CLEANLINESS_RADIUS_M = 50;
@@ -12,11 +13,14 @@ export type CleanRouteInput = ScoredRoute | ScoredTupleRoute;
  */
 export function countWasteSpotsByRoute(
   routes: readonly CleanRouteInput[],
-  reports: readonly Pick<Report, 'lat' | 'lng' | 'status' | 'type'>[],
+  reports: readonly Pick<
+    Report,
+    'lat' | 'lng' | 'status' | 'type' | 'ai_status' | 'is_real'
+  >[],
   radiusM: number = CLEANLINESS_RADIUS_M,
 ): Record<string, number> {
   const activeCleanliness = reports.filter(
-    (r) => r.status !== 'resolved' && r.type === 'cleanliness',
+    (r) => isReportVerifiedActive(r) && r.type === 'cleanliness',
   );
 
   const counts: Record<string, number> = {};

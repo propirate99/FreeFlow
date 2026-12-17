@@ -7,8 +7,15 @@ import {
   haversineDistanceMeters,
   isWithinHeadingCone,
 } from '../../core/geo';
+import { isReportVerifiedActive } from '../../core/reportStatus';
 import { isSupabaseConfigured, makeUniqueChannelName, supabase } from '../../core/supabase';
-import type { CategoryId, LatLng, Report, ReportRow } from '../../core/types';
+import type {
+  AreaNotificationRow,
+  CategoryId,
+  LatLng,
+  Report,
+  ReportRow,
+} from '../../core/types';
 import { pushSystemNotificationBar } from './systemNotification';
 
 export interface NearbyAlert {
@@ -47,8 +54,9 @@ export function useNearbyAlerts(
   }, []);
 
   const evaluateIncomingReport = useCallback(
-    (report: Report) => {
-      if (report.status === 'resolved' || report.status === 'rejected') return;
+    (report: Report, overrideRadiusMeters?: number) => {
+      // Strictly gate nearby locality & notification-bar alerts until AI verification finishes
+      if (!isReportVerifiedActive(report)) return;
       if (seenIdsRef.current.has(report.id)) return;
       seenIdsRef.current.add(report.id);
 
@@ -59,7 +67,9 @@ export function useNearbyAlerts(
 
       const reportPos: LatLng = { lat: report.lat, lng: report.lng };
       const distance = haversineDistanceMeters(origin, reportPos);
-      if (distance > ALERT_RADIUS_METERS) return;
+      const acceptableRadius =
+        overrideRadiusMeters ?? report.alert_radius_m ?? ALERT_RADIUS_METERS;
+      if (distance > acceptableRadius) return;
 
       let aheadMatch = false;
       const heading = headingRef.current;
@@ -87,7 +97,9 @@ export function useNearbyAlerts(
       const meta = getCategoryMeta(report.category);
       void pushSystemNotificationBar({
         title: `${meta.emoji} ${meta.label} ${Math.round(distance)} m ahead`,
-        body: report.ai_description ?? `Severity S${report.severity}/5 reported nearby. Tap FreeFlow to reroute.`,
+        body:
+          report.ai_description ??
+          `Severity S${report.severity}/5 reported nearby. Tap FreeFlow to reroute.`,
         tag: `freeflow-alert-${report.id}`,
       });
 
@@ -104,12 +116,27 @@ export function useNearbyAlerts(
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) {
-      // Seed existing IDs so only newly submitted/simulated reports trigger alert banners
-      getDemoReports().forEach((r) => seenIdsRef.current.add(r.id));
+      // Mark pre-existing verified demo reports as seen so only newly verified reports alert
+      getDemoReports()
+        .filter(isReportVerifiedActive)
+        .forEach((r) => seenIdsRef.current.add(r.id));
       return subscribeDemoReports(() => {
         getDemoReports().forEach((r) => evaluateIncomingReport(r));
       });
     }
+
+    const fetchAndEvaluate = async (reportId: string, overrideRadius?: number) => {
+      if (!supabase || seenIdsRef.current.has(reportId)) return;
+      const { data } = await supabase
+        .from('reports_view')
+        .select('*')
+        .eq('id', reportId)
+        .maybeSingle();
+
+      if (data) {
+        evaluateIncomingReport(data as Report, overrideRadius);
+      }
+    };
 
     const channel = supabase
       .channel(makeUniqueChannelName('nearby-report-alerts'))
@@ -118,17 +145,25 @@ export function useNearbyAlerts(
         { event: 'INSERT', schema: 'public', table: 'reports' },
         async (payload) => {
           const inserted = payload.new as ReportRow;
-          if (!supabase || seenIdsRef.current.has(inserted.id)) return;
-
-          const { data } = await supabase
-            .from('reports_view')
-            .select('*')
-            .eq('id', inserted.id)
-            .single();
-
-          if (data) {
-            evaluateIncomingReport(data as Report);
-          }
+          if (!isReportVerifiedActive(inserted)) return;
+          await fetchAndEvaluate(inserted.id, inserted.alert_radius_m);
+        },
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'reports' },
+        async (payload) => {
+          const updated = payload.new as ReportRow;
+          if (!isReportVerifiedActive(updated)) return;
+          await fetchAndEvaluate(updated.id, updated.alert_radius_m);
+        },
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'area_notifications' },
+        async (payload) => {
+          const notif = payload.new as AreaNotificationRow;
+          await fetchAndEvaluate(notif.report_id, notif.radius_m);
         },
       )
       .subscribe();

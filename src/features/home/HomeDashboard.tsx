@@ -4,6 +4,7 @@ import { GlassCardSkeleton } from '../../components/GlassSkeleton';
 import { CameraIcon, LogoutIcon, RouteCompassIcon, SearchIcon } from '../../components/Icons';
 import { getCategoryMeta } from '../../config/categories';
 import { useApp } from '../../core/AppContext';
+import { isReportVerifiedActive, isReportVerifiedDispatchable } from '../../core/reportStatus';
 import { getCitizenWallet, subscribeCitizenWallet } from '../../core/rewardsStore';
 import { useAdminReports } from '../admin/useAdminReports';
 import { formatRelativeAge } from '../admin/ReportTable';
@@ -25,22 +26,27 @@ export function HomeDashboard() {
     navigate('/login', { replace: true });
   };
 
+  const verifiedReports = useMemo(
+    () => reports.filter(isReportVerifiedDispatchable),
+    [reports],
+  );
+
   const stats = useMemo(() => {
-    const activeFlows = reports.filter((r) => r.status !== 'resolved').length;
-    const completedToday = reports.filter((r) => {
+    const activeFlows = verifiedReports.filter(isReportVerifiedActive).length;
+    const completedToday = verifiedReports.filter((r) => {
       if (r.status !== 'resolved' || !r.resolved_at) return false;
       return Date.now() - new Date(r.resolved_at).getTime() <= 24 * 3_600_000;
     }).length;
-    const clusteredHotspots = reports.filter((r) => r.cluster_count >= 3).length;
+    const clusteredHotspots = verifiedReports.filter((r) => r.cluster_count >= 3).length;
 
     return {
       activeFlows,
       completedToday,
       currentStreak: Math.max(4, clusteredHotspots + 2),
     };
-  }, [reports]);
+  }, [verifiedReports]);
 
-  const recentItems = useMemo(() => reports.slice(0, 6), [reports]);
+  const recentItems = useMemo(() => verifiedReports.slice(0, 6), [verifiedReports]);
 
   return (
     <div className="space-y-6">

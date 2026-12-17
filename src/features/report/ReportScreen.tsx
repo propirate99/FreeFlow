@@ -46,11 +46,11 @@ export function ReportScreen() {
     const ok = await submit();
     if (ok) {
       awardCitizenPoints(25);
-      pushToast('Civic report submitted (+25 reward pts)', 'success');
+      pushToast('Photo saved! AI is categorizing & notifying nearby drivers in background', 'success');
     }
   };
 
-  // Success screen shown immediately once insert/invoke returns
+  // Success screen shown immediately once raw save returns (< 400ms, zero AI wait)
   if (state === 'done') {
     const meta = selectedCategory ? getCategoryMeta(selectedCategory) : null;
     return (
@@ -60,17 +60,18 @@ export function ReportScreen() {
             <CheckIcon className="h-10 w-10" />
           </div>
           <h1 className="text-primary-ink text-2xl font-bold tracking-tight">
-            Report sent
+            Photo Saved!
           </h1>
           <p className="text-secondary-ink mt-2 text-sm leading-relaxed">
-            Your live capture{meta ? ` (${meta.emoji} ${meta.label})` : ''} has been
-            logged with GPS accuracy ±{geo.accuracy ?? '--'} m.
+            AI is analyzing the scene{meta ? ` (${meta.emoji} ${meta.label} hint)` : ''} with GPS
+            accuracy ±{geo.accuracy ?? '--'} m and will alert nearby drivers &amp; the municipality
+            shortly.
           </p>
 
           {result ? (
             <div className="glass-control mt-5 rounded-2xl px-4 py-3 text-xs font-medium text-slate-700">
-              Ticket <span className="font-semibold">{result.report.id}</span> • Status:{' '}
-              <span className="capitalize">{result.report.status}</span>
+              Ticket <span className="font-semibold">{result.report.id}</span> • Queue:{' '}
+              <span className="capitalize">{result.report.status.replace('_', ' ')}</span>
             </div>
           ) : null}
 
@@ -208,14 +209,12 @@ export function ReportScreen() {
               {state === 'uploading' ? (
                 <>
                   <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-                  <span>Uploading photo & saving report…</span>
+                  <span>Saving photo &amp; GPS location…</span>
                 </>
               ) : geo.status !== 'ready' ? (
                 <span>Waiting for GPS lock (&lt; 100 m)…</span>
-              ) : !selectedCategory ? (
-                <span>Pick a category to submit</span>
               ) : (
-                <span>Submit Report</span>
+                <span>Save Photo &amp; Report</span>
               )}
             </button>
           </div>

@@ -1,11 +1,13 @@
 import { getCategoryMeta } from '../../config/categories';
-import { addDemoReport } from '../../core/demoStore';
+import { addDemoReport, updateDemoReport } from '../../core/demoStore';
 import { isSupabaseConfigured, supabase } from '../../core/supabase';
 import type {
+  CategoryId,
   Report,
   SubmitReportInput,
   SubmitReportResult,
 } from '../../core/types';
+import { getClientId, sha256 } from './hash';
 
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -56,56 +58,103 @@ export async function uploadImage(
   return data.publicUrl;
 }
 
-interface EdgeAnalyzeResponse extends Partial<Report> {
+export interface SaveRawReportInput {
+  blob?: Blob;
+  image_url: string;
+  image_base64?: string;
+  lat: number;
+  lng: number;
+  accuracy: number;
+  category?: CategoryId | null;
+  image_hash?: string;
+  client_id?: string;
+}
+
+interface SaveReportEdgeResponse extends Partial<Report> {
   report?: Partial<Report> & { id?: string };
   id?: string;
 }
 
-export async function submitReport(
-  input: SubmitReportInput,
+export async function saveReportAsync(
+  input: SaveRawReportInput,
 ): Promise<SubmitReportResult> {
-  const categoryMeta = getCategoryMeta(input.category);
+  const fallbackCategory: CategoryId = input.category ?? 'damage';
+  const categoryMeta = getCategoryMeta(fallbackCategory);
+  const image_hash =
+    input.image_hash ?? (input.blob ? await sha256(input.blob) : undefined);
+  const client_id = input.client_id ?? getClientId();
 
-  // Local Demo Mode when Supabase env vars are omitted
+  // Demo Mode: save immediately as 'pending_ai', then complete background AI analysis after ~2.8s
   if (!isSupabaseConfigured || !supabase) {
-    const demoReport: Report = {
-      id: `rep-${Date.now().toString(36)}`,
+    const reportId = `rep-${Date.now().toString(36)}`;
+    const pendingReport: Report = {
+      id: reportId,
       image_url: input.image_url,
-      image_hash: input.image_hash ?? null,
-      client_id: input.client_id ?? null,
+      image_hash: image_hash ?? null,
+      client_id,
       lat: input.lat,
       lng: input.lng,
       gps_accuracy: input.accuracy,
-      category: input.category,
+      category: fallbackCategory,
       type: categoryMeta.type,
       severity: 3,
-      ai_description: `Live citizen capture (${categoryMeta.label}) — queued for AI enrichment.`,
+      ai_description: 'Captured — queued for background AI categorization.',
+      ai_status: 'pending',
+      user_hint_category: input.category ?? null,
       cluster_count: 1,
-      priority: 72,
+      priority: 0,
       department: null,
-      status: 'open',
+      status: 'pending_ai',
       created_at: new Date().toISOString(),
       assigned_at: null,
       resolved_at: null,
     };
-    addDemoReport(demoReport);
-    return { report: demoReport, source: 'demo' };
+
+    addDemoReport(pendingReport);
+
+    window.setTimeout(() => {
+      const analyzedMeta = getCategoryMeta(fallbackCategory);
+      const nowIso = new Date().toISOString();
+      updateDemoReport(reportId, {
+        ai_status: 'completed',
+        status: 'open',
+        category: analyzedMeta.id,
+        type: analyzedMeta.type,
+        severity: analyzedMeta.weight,
+        department: analyzedMeta.department,
+        priority: analyzedMeta.weight * 16 + 10,
+        road_blocked: analyzedMeta.type === 'blockage',
+        reward_points: 25,
+        worker_payout_inr: 200 + analyzedMeta.weight * 150,
+        ai_source: 'mock',
+        ai_description: `AI verified (${analyzedMeta.label}) — routed to ${analyzedMeta.department}.`,
+        analyzed_at: nowIso,
+        notified_at: nowIso,
+        alert_radius_m: analyzedMeta.weight >= 4 ? 1500 : 1000,
+      });
+    }, 2800);
+
+    return { report: pendingReport, source: 'demo' };
   }
 
-  // 1. Try Member B's hardened Edge Function 'analyze-report'
+  const image_base64 =
+    input.image_base64 ??
+    (input.blob ? await blobToBase64Payload(input.blob) : undefined);
+
+  // 1. Save-first Edge Function (202 Accepted in ms; runs Gemini Vision + 1 km alert fanout in waitUntil)
   try {
-    const { data, error } = await supabase.functions.invoke<EdgeAnalyzeResponse>(
-      'analyze-report',
+    const { data, error } = await supabase.functions.invoke<SaveReportEdgeResponse>(
+      'save-report',
       {
         body: {
           image_url: input.image_url,
-          image_base64: input.image_base64,
+          image_base64,
           lat: input.lat,
           lng: input.lng,
           accuracy: input.accuracy,
-          category: input.category,
-          image_hash: input.image_hash,
-          client_id: input.client_id,
+          category: input.category ?? null,
+          image_hash,
+          client_id,
         },
       },
     );
@@ -113,40 +162,43 @@ export async function submitReport(
     if (error) {
       const status = (error as { context?: { status?: number } }).context?.status;
       if (status === 409) {
-        throw new Error('This exact photo has already been submitted. Please take a new live photo.');
+        throw new Error(
+          'This exact photo has already been submitted. Please take a new live photo.',
+        );
       }
       if (status === 429) {
-        throw new Error('You have sent 5 reports in the last 10 minutes. Please wait briefly before reporting again.');
+        throw new Error(
+          'You have sent 5 reports in the last 10 minutes. Please wait briefly before reporting again.',
+        );
       }
       if (status === 400) {
-        throw new Error('GPS signal accuracy must be within 100 m. Move outdoors and retry.');
-      }
-      if (status === 422) {
-        throw new Error('Photo could not be verified as a live street hazard. Please retake clearly.');
+        throw new Error(
+          'GPS signal accuracy must be within 100 m. Move outdoors and retry.',
+        );
       }
     }
 
     if (!error && data) {
       const returned = data.report ?? data;
       const report: Report = {
-        id: returned.id ?? `fn-${Date.now()}`,
+        id: returned.id ?? `saved-${Date.now()}`,
         image_url: input.image_url,
-        image_hash: input.image_hash ?? returned.image_hash ?? null,
-        client_id: input.client_id ?? returned.client_id ?? null,
+        image_hash: image_hash ?? returned.image_hash ?? null,
+        client_id,
         lat: input.lat,
         lng: input.lng,
         gps_accuracy: input.accuracy,
-        category: input.category,
+        category: fallbackCategory,
         type: categoryMeta.type,
         severity: returned.severity ?? 3,
-        ai_description: returned.ai_description ?? null,
-        road_blocked: returned.road_blocked ?? categoryMeta.type === 'blockage',
-        ai_source: returned.ai_source ?? data.ai_source ?? undefined,
-        sla_deadline: returned.sla_deadline ?? null,
+        ai_description:
+          returned.ai_description ?? 'Saved — queued for background AI analysis.',
+        ai_status: returned.ai_status ?? 'pending',
+        user_hint_category: input.category ?? null,
         cluster_count: returned.cluster_count ?? 1,
-        priority: returned.priority ?? 50,
+        priority: returned.priority ?? 0,
         department: returned.department ?? null,
-        status: returned.status ?? 'open',
+        status: returned.status ?? 'pending_ai',
         created_at: returned.created_at ?? new Date().toISOString(),
         assigned_at: returned.assigned_at ?? null,
         resolved_at: returned.resolved_at ?? null,
@@ -154,33 +206,34 @@ export async function submitReport(
       return { report, source: 'edge-function' };
     }
   } catch (err) {
-    // Re-throw explicit hardening rejections (409 / 429 / 400 / 422) instead of falling back
     if (
       err instanceof Error &&
       (err.message.includes('already been submitted') ||
         err.message.includes('5 reports') ||
-        err.message.includes('100 m') ||
-        err.message.includes('could not be verified'))
+        err.message.includes('100 m'))
     ) {
       throw err;
     }
-    // Network / 5xx unavailability falls through to direct insert so no citizen report is lost
+    // Network / Edge Function unavailability falls through to direct Postgres save
   }
 
-  // 2. Guaranteed Fallback: Direct insert into 'reports'
+  // 2. Fallback direct save if save-report edge worker is offline/unreachable
   const { data: inserted, error: insertError } = await supabase
     .from('reports')
     .insert({
       image_url: input.image_url,
-      image_hash: input.image_hash ?? null,
-      client_id: input.client_id ?? null,
+      image_hash: image_hash ?? null,
+      client_id,
       geom: `SRID=4326;POINT(${input.lng} ${input.lat})`,
       gps_accuracy: input.accuracy,
-      category: input.category,
+      category: fallbackCategory,
       type: categoryMeta.type,
+      user_hint_category: input.category ?? null,
       severity: 3,
       department: categoryMeta.department,
+      ai_status: 'failed',
       status: 'open',
+      ai_description: 'Saved via offline fallback — routed directly for review.',
     })
     .select(
       'id, image_url, gps_accuracy, category, type, severity, ai_description, cluster_count, priority, department, status, created_at, assigned_at, resolved_at',
@@ -191,24 +244,32 @@ export async function submitReport(
     throw new Error(insertError?.message ?? 'Failed to save report.');
   }
 
-  const fallbackReport: Report = {
-    id: inserted.id,
-    image_url: inserted.image_url,
-    lat: input.lat,
-    lng: input.lng,
-    gps_accuracy: inserted.gps_accuracy,
-    category: categoryMeta.id,
-    type: inserted.type,
-    severity: inserted.severity,
-    ai_description: inserted.ai_description,
-    cluster_count: inserted.cluster_count,
-    priority: inserted.priority,
-    department: (inserted.department as Report['department']) ?? null,
-    status: inserted.status,
-    created_at: inserted.created_at,
-    assigned_at: inserted.assigned_at,
-    resolved_at: inserted.resolved_at,
+  return {
+    report: {
+      id: inserted.id,
+      image_url: inserted.image_url,
+      lat: input.lat,
+      lng: input.lng,
+      gps_accuracy: inserted.gps_accuracy,
+      category: categoryMeta.id,
+      type: inserted.type,
+      severity: inserted.severity,
+      ai_description: inserted.ai_description,
+      ai_status: 'failed',
+      cluster_count: inserted.cluster_count,
+      priority: inserted.priority,
+      department: (inserted.department as Report['department']) ?? null,
+      status: inserted.status,
+      created_at: inserted.created_at,
+      assigned_at: inserted.assigned_at,
+      resolved_at: inserted.resolved_at,
+    },
+    source: 'direct-insert',
   };
+}
 
-  return { report: fallbackReport, source: 'direct-insert' };
+export async function submitReport(
+  input: SubmitReportInput,
+): Promise<SubmitReportResult> {
+  return saveReportAsync(input);
 }

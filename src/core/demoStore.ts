@@ -36,16 +36,38 @@ export function updateDemoReport(
   patch: Partial<
     Pick<
       Report,
-      'department' | 'status' | 'assigned_at' | 'resolved_at' | 'after_image_url' | 'payout_status'
+      | 'department'
+      | 'status'
+      | 'ai_status'
+      | 'user_hint_category'
+      | 'analyzed_at'
+      | 'notified_at'
+      | 'alert_radius_m'
+      | 'category'
+      | 'type'
+      | 'severity'
+      | 'priority'
+      | 'ai_description'
+      | 'ai_source'
+      | 'is_real'
+      | 'road_blocked'
+      | 'reward_points'
+      | 'worker_payout_inr'
+      | 'assigned_at'
+      | 'resolved_at'
+      | 'after_image_url'
+      | 'payout_status'
     >
   >,
 ): Report | null {
   let updated: Report | null = null;
-  reports = reports.map((r) => {
-    if (r.id !== id) return r;
-    updated = { ...r, ...patch };
-    return updated;
-  });
+  reports = reports
+    .map((r) => {
+      if (r.id !== id) return r;
+      updated = { ...r, ...patch };
+      return updated;
+    })
+    .sort(sortByPriorityThenDate);
   notify();
   return updated;
 }

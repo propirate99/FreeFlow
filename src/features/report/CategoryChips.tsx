@@ -4,7 +4,7 @@ import type { CategoryId, ReportType } from '../../core/types';
 
 interface CategoryChipsProps {
   selectedCategory: CategoryId | null;
-  onSelect: (category: CategoryId) => void;
+  onSelect: (category: CategoryId | null) => void;
 }
 
 type TypeFilter = 'all' | ReportType;
@@ -22,10 +22,10 @@ export function CategoryChips({ selectedCategory, onSelect }: CategoryChipsProps
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-primary-ink text-xs font-semibold uppercase tracking-wider">
-            Category
+            Optional Hint
           </p>
           <p className="text-secondary-ink text-[11px]">
-            Tap one — AI refines severity & department automatically
+            AI verifies category, severity &amp; department automatically in background
           </p>
         </div>
 
@@ -69,7 +69,7 @@ export function CategoryChips({ selectedCategory, onSelect }: CategoryChipsProps
             <button
               key={item.id}
               type="button"
-              onClick={() => onSelect(item.id)}
+              onClick={() => onSelect(isSelected ? null : item.id)}
               aria-pressed={isSelected}
               className={`spring-press flex items-center gap-2 rounded-full border px-3.5 py-2 text-sm font-medium transition ${
                 isSelected

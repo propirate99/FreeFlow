@@ -5,6 +5,7 @@ import {
   minDistanceToPolyline,
   pointToPolylineDistanceMeters,
 } from '../../core/geo';
+import { isReportVerifiedActive } from '../../core/reportStatus';
 import type {
   CivicReport,
   LatLng,
@@ -150,8 +151,11 @@ export function scoreRoutes(
     if (isTupleGeometry) {
       const tupleRoutes = routesOrCandidates as readonly TupleRouteOption[];
       const tupleReports = (
-        reports as readonly Pick<Report, 'id' | 'lat' | 'lng' | 'severity' | 'status'>[]
-      ).filter((r) => r.status !== 'resolved');
+        reports as readonly Pick<
+          Report,
+          'id' | 'lat' | 'lng' | 'severity' | 'status' | 'ai_status' | 'is_real'
+        >[]
+      ).filter(isReportVerifiedActive);
 
       const evaluated = tupleRoutes.map((route) => {
         const box = getBoundingBox(route.geometry, BLOCKAGE_RADIUS_METERS * 2);
@@ -188,7 +192,7 @@ export function scoreRoutes(
 
     const routes = routesOrCandidates as readonly RouteOption[];
     const typedReports = (reports as readonly Report[]).filter(
-      (r) => r.status !== 'resolved' && r.status !== 'rejected',
+      isReportVerifiedActive,
     );
 
     const evaluated = routes.map((route) => {

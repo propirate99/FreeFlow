@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getDemoReports, subscribeDemoReports } from '../../core/demoStore';
+import { isReportVerifiedActive } from '../../core/reportStatus';
 import { isSupabaseConfigured, makeUniqueChannelName, supabase } from '../../core/supabase';
-import type { Department, Report, ReportRow } from '../../core/types';
+import type { CategoryId, Department, Report, ReportRow } from '../../core/types';
 
 interface UseRealtimeReportsOptions {
   onReportInserted?: (report: Report) => void;
@@ -9,9 +10,7 @@ interface UseRealtimeReportsOptions {
 
 export function useRealtimeReports(options?: UseRealtimeReportsOptions) {
   const [reports, setReports] = useState<Report[]>(() =>
-    isSupabaseConfigured
-      ? []
-      : getDemoReports().filter((item) => item.status !== 'resolved'),
+    isSupabaseConfigured ? [] : getDemoReports().filter(isReportVerifiedActive),
   );
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
   const [error, setError] = useState<string | null>(null);
@@ -23,7 +22,7 @@ export function useRealtimeReports(options?: UseRealtimeReportsOptions) {
 
   const fetchActiveReports = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) {
-      const activeDemo = getDemoReports().filter((item) => item.status !== 'resolved');
+      const activeDemo = getDemoReports().filter(isReportVerifiedActive);
       setReports(activeDemo);
       prevIdsRef.current = new Set(activeDemo.map((r) => r.id));
       setLoading(false);
@@ -36,7 +35,7 @@ export function useRealtimeReports(options?: UseRealtimeReportsOptions) {
     const { data, error: fetchError } = await supabase
       .from('reports_view')
       .select('*')
-      .neq('status', 'resolved')
+      .not('status', 'in', '(resolved,rejected,pending_ai)')
       .order('created_at', { ascending: false });
 
     if (fetchError) {
@@ -47,7 +46,7 @@ export function useRealtimeReports(options?: UseRealtimeReportsOptions) {
         msg.includes('does not exist') ||
         msg.includes('failed to fetch')
       ) {
-        const activeDemo = getDemoReports().filter((item) => item.status !== 'resolved');
+        const activeDemo = getDemoReports().filter(isReportVerifiedActive);
         setReports(activeDemo);
         prevIdsRef.current = new Set(activeDemo.map((r) => r.id));
       }
@@ -56,9 +55,7 @@ export function useRealtimeReports(options?: UseRealtimeReportsOptions) {
       return;
     }
 
-    const activeList = ((data ?? []) as Report[]).filter(
-      (item) => item.status !== 'resolved',
-    );
+    const activeList = ((data ?? []) as Report[]).filter(isReportVerifiedActive);
     setReports(activeList);
     prevIdsRef.current = new Set(activeList.map((r) => r.id));
     setLoading(false);
@@ -66,22 +63,50 @@ export function useRealtimeReports(options?: UseRealtimeReportsOptions) {
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) {
-      const activeInitial = getDemoReports().filter((item) => item.status !== 'resolved');
+      const activeInitial = getDemoReports().filter(isReportVerifiedActive);
       setReports(activeInitial);
       prevIdsRef.current = new Set(activeInitial.map((r) => r.id));
       setLoading(false);
 
       const unsubscribeDemo = subscribeDemoReports(() => {
-        const nextActive = getDemoReports().filter((item) => item.status !== 'resolved');
-        const newlyAdded = nextActive.filter((r) => !prevIdsRef.current.has(r.id));
+        const nextActive = getDemoReports().filter(isReportVerifiedActive);
+        const newlyVerified = nextActive.filter((r) => !prevIdsRef.current.has(r.id));
         prevIdsRef.current = new Set(nextActive.map((r) => r.id));
         setReports(nextActive);
-        newlyAdded.forEach((added) => onInsertRef.current?.(added));
+        newlyVerified.forEach((added) => onInsertRef.current?.(added));
       });
       return unsubscribeDemo;
     }
 
     void fetchActiveReports();
+
+    const addVerifiedReportFromView = async (reportId: string, notifyIfNew: boolean) => {
+      if (!supabase) return;
+      const { data } = await supabase
+        .from('reports_view')
+        .select('*')
+        .eq('id', reportId)
+        .maybeSingle();
+
+      if (!data) return;
+      const viewReport = data as Report;
+      if (!isReportVerifiedActive(viewReport)) return;
+
+      const wasPresent = prevIdsRef.current.has(viewReport.id);
+      prevIdsRef.current.add(viewReport.id);
+
+      setReports((prev) => {
+        const exists = prev.some((item) => item.id === viewReport.id);
+        if (exists) {
+          return prev.map((item) => (item.id === viewReport.id ? viewReport : item));
+        }
+        return [viewReport, ...prev];
+      });
+
+      if (notifyIfNew && !wasPresent) {
+        onInsertRef.current?.(viewReport);
+      }
+    };
 
     const channel = supabase
       .channel(makeUniqueChannelName('live-map-reports'))
@@ -90,35 +115,25 @@ export function useRealtimeReports(options?: UseRealtimeReportsOptions) {
         { event: 'INSERT', schema: 'public', table: 'reports' },
         async (payload) => {
           const inserted = payload.new as ReportRow;
-          if (inserted.status === 'resolved' || !supabase) return;
-
-          const { data } = await supabase
-            .from('reports_view')
-            .select('*')
-            .eq('id', inserted.id)
-            .single();
-
-          if (!data) return;
-          const viewReport = data as Report;
-          if (viewReport.status === 'resolved') return;
-
-          setReports((prev) => {
-            const exists = prev.some((item) => item.id === viewReport.id);
-            if (exists) return prev;
-            return [viewReport, ...prev];
-          });
-          prevIdsRef.current.add(viewReport.id);
-          onInsertRef.current?.(viewReport);
+          // Hold unverified pending_ai & rejected captures off the live map
+          if (!isReportVerifiedActive(inserted)) return;
+          await addVerifiedReportFromView(inserted.id, true);
         },
       )
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'reports' },
-        (payload) => {
+        async (payload) => {
           const updated = payload.new as ReportRow;
-          if (updated.status === 'resolved') {
+          if (!isReportVerifiedActive(updated)) {
             setReports((prev) => prev.filter((item) => item.id !== updated.id));
             prevIdsRef.current.delete(updated.id);
+            return;
+          }
+
+          // Newly verified from pending_ai -> open: fetch from view and surface on map + alerts
+          if (!prevIdsRef.current.has(updated.id)) {
+            await addVerifiedReportFromView(updated.id, true);
             return;
           }
 
@@ -127,8 +142,15 @@ export function useRealtimeReports(options?: UseRealtimeReportsOptions) {
               if (item.id !== updated.id) return item;
               return {
                 ...item,
+                category: (updated.category as CategoryId) ?? item.category,
+                type: updated.type ?? item.type,
                 severity: updated.severity ?? item.severity,
                 ai_description: updated.ai_description ?? item.ai_description,
+                ai_status: updated.ai_status ?? item.ai_status,
+                road_blocked: updated.road_blocked ?? item.road_blocked,
+                alert_radius_m: updated.alert_radius_m ?? item.alert_radius_m,
+                analyzed_at: updated.analyzed_at ?? item.analyzed_at,
+                notified_at: updated.notified_at ?? item.notified_at,
                 cluster_count: updated.cluster_count ?? item.cluster_count,
                 priority: updated.priority ?? item.priority,
                 department: (updated.department as Department | null) ?? item.department,

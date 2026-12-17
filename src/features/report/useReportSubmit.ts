@@ -1,5 +1,4 @@
 import { useCallback, useState } from 'react';
-import { eventBus } from '../../core/eventBus';
 import type {
   CategoryId,
   GeoStatus,
@@ -7,7 +6,7 @@ import type {
   SubmitState,
 } from '../../core/types';
 import { getClientId, sha256 } from './hash';
-import { blobToBase64Payload, submitReport, uploadImage } from './api';
+import { blobToBase64Payload, saveReportAsync, uploadImage } from './api';
 
 interface UseReportSubmitParams {
   photoBlob: Blob | null;
@@ -34,6 +33,7 @@ export function useReportSubmit({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<SubmitReportResult | null>(null);
 
+  // Instant capture & save: category chip is optional (AI classifies asynchronously)
   const canSubmit = Boolean(
     photoBlob &&
       confirmedPhoto &&
@@ -41,7 +41,6 @@ export function useReportSubmit({
       lat !== null &&
       lng !== null &&
       accuracy !== null &&
-      selectedCategory !== null &&
       state !== 'uploading',
   );
 
@@ -54,10 +53,6 @@ export function useReportSubmit({
       setError('Waiting for accurate GPS lock (under 100 m).');
       return false;
     }
-    if (!selectedCategory) {
-      setError('Select a category chip before submitting.');
-      return false;
-    }
 
     setState('uploading');
     setError(null);
@@ -68,8 +63,9 @@ export function useReportSubmit({
         sha256(photoBlob),
         blobToBase64Payload(photoBlob),
       ]);
-      const clientId = getClientId();
-      const saved = await submitReport({
+
+      const saved = await saveReportAsync({
+        blob: photoBlob,
         image_url: imageUrl,
         image_base64: imageBase64,
         lat,
@@ -77,9 +73,9 @@ export function useReportSubmit({
         accuracy,
         category: selectedCategory,
         image_hash: imageHash,
-        client_id: clientId,
+        client_id: getClientId(),
       });
-      eventBus.emit('report:created', saved.report);
+
       setResult(saved);
       setState('done');
       return true;

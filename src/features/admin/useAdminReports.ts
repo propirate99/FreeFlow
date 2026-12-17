@@ -6,7 +6,7 @@ import {
   updateDemoStatus,
 } from '../../core/demoStore';
 import { isSupabaseConfigured, makeUniqueChannelName, supabase } from '../../core/supabase';
-import type { Department, Report, ReportRow, ReportStatus } from '../../core/types';
+import type { CategoryId, Department, Report, ReportRow, ReportStatus } from '../../core/types';
 
 function sortReports(list: Report[]): Report[] {
   return [...list].sort((a, b) => {
@@ -108,8 +108,17 @@ export function useAdminReports() {
                 if (item.id !== updated.id) return item;
                 return {
                   ...item,
+                  category: (updated.category as CategoryId) ?? item.category,
+                  type: updated.type ?? item.type,
                   severity: updated.severity ?? item.severity,
+                  is_real: updated.is_real ?? item.is_real,
+                  road_blocked: updated.road_blocked ?? item.road_blocked,
                   ai_description: updated.ai_description ?? item.ai_description,
+                  ai_source: updated.ai_source ?? item.ai_source,
+                  ai_status: updated.ai_status ?? item.ai_status,
+                  analyzed_at: updated.analyzed_at ?? item.analyzed_at,
+                  notified_at: updated.notified_at ?? item.notified_at,
+                  alert_radius_m: updated.alert_radius_m ?? item.alert_radius_m,
                   cluster_count: updated.cluster_count ?? item.cluster_count,
                   priority: updated.priority ?? item.priority,
                   department: (updated.department as Department | null) ?? item.department,

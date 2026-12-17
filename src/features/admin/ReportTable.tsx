@@ -8,7 +8,13 @@ import { AssignDropdown } from './AssignDropdown';
 type SortKey = 'priority' | 'severity' | 'cluster_count' | 'created_at' | 'status' | 'category';
 
 export function isSlaBreached(report: Report): boolean {
-  if (report.status === 'resolved') return false;
+  if (
+    report.status === 'resolved' ||
+    report.status === 'rejected' ||
+    report.status === 'pending_ai'
+  ) {
+    return false;
+  }
   const ageHours = (Date.now() - new Date(report.created_at).getTime()) / 3_600_000;
   if (report.severity >= 4 && ageHours > 2) return true;
   if (report.status === 'open' && ageHours > 4) return true;
@@ -25,17 +31,19 @@ export function formatRelativeAge(iso: string): string {
 
 function StatusBadge({ status }: { status: ReportStatus }) {
   const styles: Record<ReportStatus, string> = {
+    pending_ai: 'bg-violet-500/15 text-violet-800 border-violet-300/60',
     open: 'bg-rose-500/15 text-rose-700 border-rose-300/60',
     assigned: 'bg-amber-500/15 text-amber-800 border-amber-300/60',
     in_progress: 'bg-sky-500/15 text-sky-800 border-sky-300/60',
     resolved: 'bg-emerald-500/15 text-emerald-800 border-emerald-300/60',
     rejected: 'bg-slate-500/15 text-slate-600 border-slate-300/60',
   };
+  const label = status === 'pending_ai' ? 'AI Pending' : status.replace('_', ' ');
   return (
     <span
       className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold capitalize ${styles[status]}`}
     >
-      {status.replace('_', ' ')}
+      {label}
     </span>
   );
 }

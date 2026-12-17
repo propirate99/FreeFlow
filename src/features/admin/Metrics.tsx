@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { getSlaHours } from '@config/priority';
+import { isReportVerifiedDispatchable } from '../../core/reportStatus';
 import type { Report } from '@core/types';
 
 export interface DepartmentStat {
@@ -43,8 +44,9 @@ export function computeMetrics(
 
   const deptCounts = new Map<string, number>();
   const dayAgoMs = nowMs - 24 * 3_600_000;
+  const verifiedReports = reports.filter(isReportVerifiedDispatchable);
 
-  for (const r of reports) {
+  for (const r of verifiedReports) {
     if (r.status === 'open') openCount += 1;
     else if (r.status === 'assigned' || r.status === 'in_progress') assignedCount += 1;
     else if (r.status === 'resolved') resolvedCount += 1;
@@ -83,7 +85,7 @@ export function computeMetrics(
     .sort((a, b) => b.count - a.count || a.department.localeCompare(b.department));
 
   return {
-    total: reports.length,
+    total: verifiedReports.length,
     openCount,
     assignedCount,
     resolvedCount,

@@ -123,7 +123,8 @@ export function LiveMapScreen() {
       lat: report.lat,
       lng: report.lng,
     });
-    if (dist <= NEARBY_ALERT_METERS) {
+    const acceptableRadius = report.alert_radius_m ?? NEARBY_ALERT_METERS;
+    if (dist <= acceptableRadius) {
       setNearbyAlert({ report, distanceMeters: dist });
     }
   }, []);

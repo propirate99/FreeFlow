@@ -34,7 +34,10 @@ export function addDemoReport(newReport: Report): void {
 export function updateDemoReport(
   id: string,
   patch: Partial<
-    Pick<Report, 'department' | 'status' | 'assigned_at' | 'resolved_at' | 'after_image_url'>
+    Pick<
+      Report,
+      'department' | 'status' | 'assigned_at' | 'resolved_at' | 'after_image_url' | 'payout_status'
+    >
   >,
 ): Report | null {
   let updated: Report | null = null;
@@ -59,5 +62,6 @@ export function updateDemoStatus(id: string, status: ReportStatus): Report | nul
   return updateDemoReport(id, {
     status,
     resolved_at: status === 'resolved' ? new Date().toISOString() : null,
+    ...(status === 'resolved' ? { payout_status: 'paid' as const } : {}),
   });
 }

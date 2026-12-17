@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getCategoryMeta } from '../../config/categories';
 import { getDemoReports, subscribeDemoReports } from '../../core/demoStore';
 import { eventBus } from '../../core/eventBus';
 import {
@@ -8,6 +9,7 @@ import {
 } from '../../core/geo';
 import { isSupabaseConfigured, makeUniqueChannelName, supabase } from '../../core/supabase';
 import type { CategoryId, LatLng, Report, ReportRow } from '../../core/types';
+import { pushSystemNotificationBar } from './systemNotification';
 
 export interface NearbyAlert {
   report: Report;
@@ -81,6 +83,13 @@ export function useNearbyAlerts(
       };
 
       setAlerts((prev) => [nextAlert, ...prev]);
+
+      const meta = getCategoryMeta(report.category);
+      void pushSystemNotificationBar({
+        title: `${meta.emoji} ${meta.label} ${Math.round(distance)} m ahead`,
+        body: report.ai_description ?? `Severity S${report.severity}/5 reported nearby. Tap FreeFlow to reroute.`,
+        tag: `freeflow-alert-${report.id}`,
+      });
 
       if ('vibrate' in navigator) {
         navigator.vibrate(180);

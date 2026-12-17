@@ -89,6 +89,7 @@ export function ResolveModal({
           status: 'resolved',
           resolved_at: new Date().toISOString(),
           after_image_url: afterUrl,
+          payout_status: 'paid',
         });
       }
 
@@ -97,6 +98,7 @@ export function ResolveModal({
         status: 'resolved',
         resolved_at: new Date().toISOString(),
         after_image_url: afterUrl,
+        payout_status: 'paid',
       };
       eventBus.emit('report:resolved', resolvedReport);
       onClose();

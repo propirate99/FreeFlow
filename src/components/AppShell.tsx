@@ -62,6 +62,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           icon: <ShieldIcon className="h-5 w-5" />,
         },
         { id: 'map', label: 'Live Map', path: '/map', icon: <GpsPinIcon className="h-5 w-5" /> },
+        { id: 'offers', label: 'Offers', path: '/offers', icon: <ActivityIcon className="h-5 w-5" /> },
         { id: 'settings', label: 'Settings', path: '/settings', icon: <SettingsIcon className="h-5 w-5" /> },
       ];
     }
@@ -70,6 +71,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       { id: 'user-home', label: 'Home', path: '/user', icon: <HomeIcon className="h-5 w-5" /> },
       { id: 'routes', label: 'Safe Routes', path: '/routes', icon: <RouteCompassIcon className="h-5 w-5" /> },
       { id: 'map', label: 'Live Map', path: '/map', icon: <GpsPinIcon className="h-5 w-5" /> },
+      { id: 'offers', label: 'Local Offers', path: '/offers', icon: <FlowWorkspaceIcon className="h-5 w-5" /> },
       { id: 'activity', label: 'Activity', path: '/activity', icon: <ActivityIcon className="h-5 w-5" /> },
       { id: 'settings', label: 'Settings', path: '/settings', icon: <SettingsIcon className="h-5 w-5" /> },
     ];

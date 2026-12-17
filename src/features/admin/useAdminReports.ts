@@ -117,6 +117,7 @@ export function useAdminReports() {
                   assigned_at: updated.assigned_at ?? item.assigned_at,
                   resolved_at: updated.resolved_at ?? item.resolved_at,
                   after_image_url: updated.after_image_url ?? item.after_image_url,
+                  payout_status: updated.payout_status ?? item.payout_status,
                 };
               }),
             ),
@@ -224,6 +225,7 @@ export function useAdminReports() {
                 status: 'resolved',
                 resolved_at: resolvedAt,
                 after_image_url: afterUrl ?? r.after_image_url ?? null,
+                payout_status: 'paid',
               }
             : r,
         ),

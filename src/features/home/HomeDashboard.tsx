@@ -1,9 +1,10 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { GlassCardSkeleton } from '../../components/GlassSkeleton';
 import { CameraIcon, LogoutIcon, RouteCompassIcon, SearchIcon } from '../../components/Icons';
 import { getCategoryMeta } from '../../config/categories';
 import { useApp } from '../../core/AppContext';
+import { getCitizenWallet, subscribeCitizenWallet } from '../../core/rewardsStore';
 import { useAdminReports } from '../admin/useAdminReports';
 import { formatRelativeAge } from '../admin/ReportTable';
 
@@ -11,6 +12,13 @@ export function HomeDashboard() {
   const navigate = useNavigate();
   const { user, signOut, setCommandOpen } = useApp();
   const { reports, loading } = useAdminReports();
+  const [wallet, setWallet] = useState(getCitizenWallet);
+
+  useEffect(() => {
+    return subscribeCitizenWallet(() => {
+      setWallet(getCitizenWallet());
+    });
+  }, []);
 
   const handleLogout = async () => {
     await signOut();
@@ -91,8 +99,8 @@ export function HomeDashboard() {
         </div>
       </header>
 
-      {/* Quick Stats Row: 3 Compact Glass Metric Cards */}
-      <section aria-label="Quick stats" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      {/* Quick Stats Row: 4 Compact Glass Metric Cards */}
+      <section aria-label="Quick stats" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="glass-surface rounded-[28px] p-5">
           <div className="flex items-center justify-between">
             <span className="text-secondary-ink text-xs font-semibold uppercase tracking-wider">
@@ -141,6 +149,23 @@ export function HomeDashboard() {
           </p>
           <p className="text-secondary-ink mt-1 text-xs">
             Consecutive verified field dispatches
+          </p>
+        </div>
+
+        <div className="glass-surface rounded-[28px] p-5">
+          <div className="flex items-center justify-between">
+            <span className="text-secondary-ink text-xs font-semibold uppercase tracking-wider">
+              Citizen Rewards
+            </span>
+            <span className="glass-control flex h-9 w-9 items-center justify-center rounded-2xl text-base">
+              🏆
+            </span>
+          </div>
+          <p className="text-primary-ink mt-3 text-3xl font-bold tracking-tight">
+            {wallet.points} pts
+          </p>
+          <p className="text-secondary-ink mt-1 text-xs">
+            {wallet.verifiedReports} verified captures • +25 pts each
           </p>
         </div>
       </section>

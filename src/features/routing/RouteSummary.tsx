@@ -28,6 +28,7 @@ export function RouteSummary({
   const wasteMap = countWasteSpotsByRoute(routes, reports);
   const cleanestIds = getCleanestRouteIds(wasteMap);
   const bestWasteSpots = wasteMap[bestRoute.id] ?? 0;
+  const cleanlinessCount = bestRoute.cleanlinessCount ?? bestWasteSpots;
   const bestIsCleanest = cleanestIds.has(bestRoute.id);
 
   const etaMinutes = Math.max(1, Math.round(bestRoute.duration / 60));
@@ -114,6 +115,19 @@ export function RouteSummary({
           </div>
 
           <div className="flex items-center gap-2">
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                cleanlinessCount === 0
+                  ? 'bg-emerald-500/15 text-emerald-800'
+                  : 'bg-amber-500/15 text-amber-800'
+              }`}
+            >
+              {cleanlinessCount === 0
+                ? '✨ Cleaner Route'
+                : `🌿 ${cleanlinessCount} cleanliness issue${
+                    cleanlinessCount > 1 ? 's' : ''
+                  } nearby`}
+            </span>
             <CleanRouteBadge
               routeId={bestRoute.id}
               wasteSpots={bestWasteSpots}

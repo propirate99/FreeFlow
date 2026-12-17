@@ -21,6 +21,36 @@ function formatClearanceDuration(createdIso: string, resolvedIso: string | null)
   return `${hours}h ${remMins}m`;
 }
 
+function formatSlaCountdown(report: Report): { label: string; overdue: boolean } {
+  if (report.status === 'resolved') return { label: 'Completed', overdue: false };
+  const slaHours =
+    report.severity >= 5
+      ? 2
+      : report.severity === 4
+        ? 6
+        : report.severity === 3
+          ? 12
+          : report.severity === 2
+            ? 24
+            : 48;
+  const deadlineMs = report.sla_deadline || report.sla_due_at
+    ? new Date((report.sla_deadline ?? report.sla_due_at) as string).getTime()
+    : new Date(report.created_at).getTime() + slaHours * 3_600_000;
+  const diffMs = deadlineMs - Date.now();
+  if (diffMs <= 0) {
+    const lateMins = Math.round(Math.abs(diffMs) / 60_000);
+    return {
+      label: lateMins >= 60 ? `Overdue ${Math.floor(lateMins / 60)}h ${lateMins % 60}m` : `Overdue ${lateMins}m`,
+      overdue: true,
+    };
+  }
+  const leftMins = Math.round(diffMs / 60_000);
+  return {
+    label: leftMins >= 60 ? `${Math.floor(leftMins / 60)}h ${leftMins % 60}m left` : `${leftMins}m left`,
+    overdue: false,
+  };
+}
+
 interface ReportDetailProps {
   report: Report;
   onAssign: (dept: Department) => void;
@@ -36,6 +66,9 @@ export function ReportDetail({
 }: ReportDetailProps) {
   const meta = getCategoryMeta(report.category);
   const breached = isSlaBreached(report);
+  const slaCountdown = formatSlaCountdown(report);
+  const payoutInr = report.worker_payout_inr ?? 200 + Math.max(1, report.severity) * 150;
+  const isPaid = report.status === 'resolved' || report.payout_status === 'paid';
 
   return (
     <div className="space-y-4">
@@ -122,10 +155,22 @@ export function ReportDetail({
             {formatTimestamp(report.resolved_at)}
           </span>
         </div>
+        <div className="flex justify-between">
+          <span className="text-secondary-ink">SLA Countdown</span>
+          <span className={`font-bold ${slaCountdown.overdue ? 'text-rose-700' : 'text-sky-800'}`}>
+            {slaCountdown.label}
+          </span>
+        </div>
         <div className="flex justify-between border-t border-white/40 pt-2">
           <span className="text-secondary-ink">Clearance Time</span>
           <span className="font-bold text-emerald-700">
             {formatClearanceDuration(report.created_at, report.resolved_at)}
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-secondary-ink">Worker Payout</span>
+          <span className={`font-bold ${isPaid ? 'text-emerald-700' : 'text-amber-800'}`}>
+            ₹{payoutInr} • {isPaid ? 'Paid' : 'Pending'}
           </span>
         </div>
       </div>

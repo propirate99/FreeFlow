@@ -194,12 +194,23 @@ Deno.serve(async (req: Request) => {
 
     let { data: inserted, error: insertError } = await supabase
       .from('reports')
-      .insert({ ...baseRow, road_blocked: analysis.road_blocked })
+      .insert({
+        ...baseRow,
+        road_blocked: analysis.road_blocked,
+        reward_points: 25,
+        worker_payout_inr: 200 + analysis.severity * 150,
+      })
       .select('*')
       .single();
 
-    // Graceful retry if migration 010_ai_road_blocked.sql has not been applied yet
-    if (insertError && insertError.message?.includes('road_blocked')) {
+    // Graceful retry if migration 010/012 columns have not been applied yet
+    if (
+      insertError &&
+      (insertError.code === 'PGRST204' ||
+        insertError.message?.includes('road_blocked') ||
+        insertError.message?.includes('reward_points') ||
+        insertError.message?.includes('worker_payout_inr'))
+    ) {
       const retry = await supabase
         .from('reports')
         .insert(baseRow)

@@ -77,12 +77,26 @@ export function Dashboard() {
       }
     }
 
+    let paidPayoutInr = 0;
+    let pendingPayoutInr = 0;
+    for (const r of reports) {
+      if (r.status === 'rejected') continue;
+      const amt = r.worker_payout_inr ?? 200 + Math.max(1, r.severity) * 150;
+      if (r.status === 'resolved' || r.payout_status === 'paid') {
+        paidPayoutInr += amt;
+      } else {
+        pendingPayoutInr += amt;
+      }
+    }
+
     return {
       openCount,
       assignedCount,
       resolvedCount: resolvedList.length,
       avgClearanceLabel,
       slaBreaches,
+      paidPayoutInr,
+      pendingPayoutInr,
     };
   }, [reports]);
 
@@ -301,12 +315,18 @@ export function Dashboard() {
         <>
 
       {/* Metrics Strip */}
-      <section aria-label="Dispatch metrics" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <section aria-label="Dispatch metrics" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <MetricPill label="Open" value={String(metrics.openCount)} accent="text-rose-700" />
         <MetricPill label="Assigned / Active" value={String(metrics.assignedCount)} accent="text-sky-700" />
         <MetricPill label="Resolved" value={String(metrics.resolvedCount)} accent="text-emerald-700" />
         <MetricPill label="Avg Clearance" value={metrics.avgClearanceLabel} accent="text-indigo-700" />
         <MetricPill label="SLA Breaches" value={String(metrics.slaBreaches)} accent="text-amber-700" />
+        <MetricPill
+          label="Crew Payouts"
+          value={`₹${metrics.paidPayoutInr}`}
+          hint={`Pending: ₹${metrics.pendingPayoutInr}`}
+          accent="text-teal-700"
+        />
       </section>
 
       {/* Filter Bar */}
@@ -479,10 +499,12 @@ function MetricPill({
   label,
   value,
   accent,
+  hint,
 }: {
   label: string;
   value: string;
   accent: string;
+  hint?: string;
 }) {
   return (
     <div className="glass-surface rounded-3xl px-4 py-3.5">
@@ -492,6 +514,9 @@ function MetricPill({
       <p className={`mt-1 text-2xl font-bold tracking-tight tabular-nums ${accent}`}>
         {value}
       </p>
+      {hint ? (
+        <p className="text-secondary-ink mt-0.5 text-[10px] font-medium">{hint}</p>
+      ) : null}
     </div>
   );
 }

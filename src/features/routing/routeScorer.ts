@@ -187,11 +187,14 @@ export function scoreRoutes(
     }
 
     const routes = routesOrCandidates as readonly RouteOption[];
-    const typedReports = (reports as readonly Report[]).filter((r) => r.status !== 'resolved');
+    const typedReports = (reports as readonly Report[]).filter(
+      (r) => r.status !== 'resolved' && r.status !== 'rejected',
+    );
 
     const evaluated = routes.map((route) => {
       const box = getBoundingBox(route.geometry, BLOCKAGE_RADIUS_METERS * 2);
       const blockingReports: Report[] = [];
+      let cleanlinessCount = 0;
 
       if (box) {
         for (const report of typedReports) {
@@ -201,7 +204,12 @@ export function scoreRoutes(
             route.geometry,
           );
           if (dist <= BLOCKAGE_RADIUS_METERS) {
-            blockingReports.push(report);
+            if (report.type === 'cleanliness') {
+              cleanlinessCount += 1;
+            }
+            if (report.type === 'blockage' || report.road_blocked === true) {
+              blockingReports.push(report);
+            }
           }
         }
       }
@@ -218,6 +226,7 @@ export function scoreRoutes(
       return {
         ...route,
         blockageCount,
+        cleanlinessCount,
         blockingReportIds: ids,
         blockedReports: ids,
         penalty,

@@ -15,8 +15,14 @@ import type {
   RoutingMode,
 } from '../../core/types';
 import { DEMO_FALLBACK_CENTER, MapView } from '../../ui/MapView';
-import { AlertBanner, type NearbyAlert, useLocationSharing, useNearbyAlerts } from '../alerts';
-import { SEED_SHOPS, ShopOfferCard } from '../ads/ShopOfferCard';
+import {
+  AlertBanner,
+  type NearbyAlert,
+  requestNotificationBarPermission,
+  useLocationSharing,
+  useNearbyAlerts,
+} from '../alerts';
+import { ShopOfferBanner, useNearestShopOffer } from '../shops';
 import { DestinationSearch } from '../routing/DestinationSearch';
 import {
   buildCachedDemoRoutes,
@@ -60,12 +66,16 @@ export function LiveMapScreen() {
   const [rawRoutes, setRawRoutes] = useState<RouteOption[]>([]);
   const [mode, setMode] = useState<RoutingMode>('normal');
   const [nearbyAlert, setNearbyAlert] = useState<NearbyAlert | null>(null);
+  const [notifPerm, setNotifPerm] = useState<NotificationPermission>(() =>
+    typeof Notification !== 'undefined' ? Notification.permission : 'default',
+  );
 
   const userLocationRef = useRef<LatLng>(userLocation);
   userLocationRef.current = userLocation;
 
   const lastGoodRoutesRef = useRef<RouteOption[]>([]);
   const sharedLoc = useLocationSharing(true);
+  const nearestShop = useNearestShopOffer(userLocation);
 
   useEffect(() => {
     if (sharedLoc.position) {
@@ -267,14 +277,36 @@ export function LiveMapScreen() {
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => navigate('/report')}
-            className="spring-press flex items-center gap-1.5 rounded-full bg-sky-600 px-3.5 py-2 text-xs font-bold text-white shadow-lg shadow-sky-600/30"
-          >
-            <CameraIcon className="h-3.5 w-3.5" />
-            <span>Report</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                void requestNotificationBarPermission().then((perm) => {
+                  setNotifPerm(perm);
+                  pushToast(
+                    perm === 'granted'
+                      ? 'OS notification bar alerts enabled'
+                      : 'Notification permission not granted',
+                    perm === 'granted' ? 'success' : 'info',
+                  );
+                });
+              }}
+              className={`glass-surface-elevated rounded-full px-3 py-2 text-[11px] font-semibold transition ${
+                notifPerm === 'granted' ? 'text-emerald-800' : 'text-slate-800'
+              }`}
+            >
+              {notifPerm === 'granted' ? '🔔 Alerts ON' : '🔔 Enable Alerts'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate('/report')}
+              className="spring-press flex items-center gap-1.5 rounded-full bg-sky-600 px-3.5 py-2 text-xs font-bold text-white shadow-lg shadow-sky-600/30"
+            >
+              <CameraIcon className="h-3.5 w-3.5" />
+              <span>Report</span>
+            </button>
+          </div>
         </div>
 
         <div className="pointer-events-auto">
@@ -309,6 +341,7 @@ export function LiveMapScreen() {
               }
             }}
           />
+          <ShopOfferBanner offer={nearestShop} />
         </div>
       </header>
 
@@ -327,14 +360,7 @@ export function LiveMapScreen() {
           onToggleMode={(nextMode) => setMode(nextMode)}
           onClearRoute={handleClearRoute}
         />
-      ) : (
-        <div
-          className="pointer-events-none fixed bottom-4 left-3 z-30"
-          style={{ bottom: 'max(1rem, env(safe-area-inset-bottom))' }}
-        >
-          <ShopOfferCard userLocation={userLocation} shops={SEED_SHOPS} />
-        </div>
-      )}
+      ) : null}
     </div>
   );
 }

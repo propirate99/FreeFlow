@@ -33,6 +33,10 @@ export type Department =
 export type ReportType = 'blockage' | 'cleanliness';
 
 export type ReportStatus = 'open' | 'assigned' | 'in_progress' | 'resolved' | 'rejected';
+export type PayoutStatus = 'pending' | 'approved' | 'paid';
+export type BusinessSize = 'small' | 'medium' | 'enterprise';
+export type ShopCategory = 'cafe' | 'pharmacy' | 'grocery' | 'repair' | 'restaurant' | 'retail';
+export type AdTier = 'free' | 'promoted' | 'enterprise';
 
 export type CivicReportStatus = ReportStatus;
 
@@ -106,6 +110,9 @@ export type Report = {
   resolved_at: string | null;
   sla_due_at?: string | null;
   sla_deadline?: string | null;
+  reward_points?: number;
+  worker_payout_inr?: number;
+  payout_status?: PayoutStatus;
   cluster_id?: string | null;
   ai_source?: 'gemini' | 'mock' | string | null;
 };
@@ -126,6 +133,9 @@ export type ReportRow = {
   ai_description: string | null;
   road_blocked?: boolean;
   sla_deadline?: string | null;
+  reward_points?: number;
+  worker_payout_inr?: number;
+  payout_status?: PayoutStatus;
   cluster_id?: string | null;
   cluster_count: number;
   priority: number;
@@ -154,6 +164,9 @@ export type ReportInsert = {
   ai_description?: string | null;
   road_blocked?: boolean;
   sla_deadline?: string | null;
+  reward_points?: number;
+  worker_payout_inr?: number;
+  payout_status?: PayoutStatus;
   cluster_id?: string | null;
   cluster_count?: number;
   priority?: number;
@@ -175,6 +188,7 @@ export type ReportUpdate = {
   ai_description?: string | null;
   after_image_url?: string | null;
   resolution_image_url?: string | null;
+  payout_status?: PayoutStatus;
 };
 
 export type ShopOffer = {
@@ -183,9 +197,29 @@ export type ShopOffer = {
   lat: number;
   lng: number;
   offer: string;
+  offer_title?: string;
+  promo_code?: string;
+  category?: ShopCategory;
+  business_size?: BusinessSize;
+  ad_tier?: AdTier;
+  price_inr?: number;
   radius_m: number;
   active: boolean;
   distance_m?: number;
+};
+
+export type ShopInsert = {
+  name: string;
+  offer: string;
+  offer_title?: string;
+  promo_code?: string;
+  category?: ShopCategory;
+  business_size?: BusinessSize;
+  radius_m?: number;
+  ad_tier?: AdTier;
+  price_inr?: number;
+  active?: boolean;
+  geom: string;
 };
 
 export interface Shop {
@@ -206,14 +240,28 @@ export type Database = {
         Update: ReportUpdate;
         Relationships: [];
       };
+      shops: {
+        Row: ShopInsert & { id: string; created_at: string };
+        Insert: ShopInsert;
+        Update: Partial<ShopInsert>;
+        Relationships: [];
+      };
     };
     Views: {
       reports_view: {
         Row: Report;
         Relationships: [];
       };
+      shops_view: {
+        Row: ShopOffer & { created_at: string };
+        Relationships: [];
+      };
     };
     Functions: {
+      nearest_shop_offer: {
+        Args: { p_lat: number; p_lng: number };
+        Returns: ShopOffer[];
+      };
       find_nearby_shop_offers: {
         Args: { p_lat: number; p_lng: number };
         Returns: {
@@ -303,6 +351,7 @@ export interface TupleRouteOption {
 
 export interface ScoredRoute extends RouteOption {
   blockageCount: number;
+  cleanlinessCount?: number;
   blockingReportIds: string[];
   blockedReports?: string[];
   penalty?: number;
@@ -314,6 +363,7 @@ export interface ScoredRoute extends RouteOption {
 
 export interface ScoredTupleRoute extends TupleRouteOption {
   blockageCount: number;
+  cleanlinessCount?: number;
   blockingReportIds: string[];
   blockedReports: string[];
   penalty: number;

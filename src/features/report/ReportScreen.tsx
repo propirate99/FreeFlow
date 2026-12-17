@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import { CheckIcon, GpsPinIcon } from '../../components/Icons';
 import { getCategoryMeta } from '../../config/categories';
 import { useApp } from '../../core/AppContext';
+import { awardCitizenPoints } from '../../core/rewardsStore';
 import type { CategoryId } from '../../core/types';
 import { CameraCapture } from './CameraCapture';
 import { CategoryChips } from './CategoryChips';
@@ -44,7 +45,8 @@ export function ReportScreen() {
   const handleSubmitTap = async () => {
     const ok = await submit();
     if (ok) {
-      pushToast('Civic report submitted', 'success');
+      awardCitizenPoints(25);
+      pushToast('Civic report submitted (+25 reward pts)', 'success');
     }
   };
 
@@ -71,6 +73,11 @@ export function ReportScreen() {
               <span className="capitalize">{result.report.status}</span>
             </div>
           ) : null}
+
+          <div className="glass-control mt-3 inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-4 py-1.5 text-xs font-bold text-amber-900">
+            <span>🏆</span>
+            <span>+25 Civic Reward Points Earned!</span>
+          </div>
 
           <div className="mt-7 flex flex-col gap-2.5">
             <button

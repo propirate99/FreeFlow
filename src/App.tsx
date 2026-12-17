@@ -17,6 +17,7 @@ import { LoginScreen } from './features/auth/LoginScreen';
 import { HomeDashboard } from './features/home/HomeDashboard';
 import { ReportScreen } from './features/report';
 import { SettingsScreen } from './features/settings/SettingsScreen';
+import { BusinessPortalScreen } from './features/shops';
 
 bootstrapFeatures();
 
@@ -124,6 +125,14 @@ function AppRoutes() {
           element={
             <RequireAuth>
               <ActivityScreen />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/offers"
+          element={
+            <RequireAuth>
+              <BusinessPortalScreen />
             </RequireAuth>
           }
         />

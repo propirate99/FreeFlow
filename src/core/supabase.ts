@@ -24,6 +24,10 @@ export const supabaseConfigMessage = isSupabaseConfigured
   ? null
   : 'Supabase not configured — running in local Demo Mode.';
 
+export function makeUniqueChannelName(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
 export const supabase: SupabaseClient<Database> | null = isSupabaseConfigured
   ? createClient<Database>(supabaseUrl as string, supabaseAnonKey as string, {
       auth: {

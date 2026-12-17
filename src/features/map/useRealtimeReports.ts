@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getDemoReports, subscribeDemoReports } from '../../core/demoStore';
-import { isSupabaseConfigured, supabase } from '../../core/supabase';
+import { isSupabaseConfigured, makeUniqueChannelName, supabase } from '../../core/supabase';
 import type { Department, Report, ReportRow } from '../../core/types';
 
 interface UseRealtimeReportsOptions {
@@ -40,6 +40,17 @@ export function useRealtimeReports(options?: UseRealtimeReportsOptions) {
       .order('created_at', { ascending: false });
 
     if (fetchError) {
+      const msg = fetchError.message.toLowerCase();
+      if (
+        fetchError.code === 'PGRST205' ||
+        msg.includes('schema cache') ||
+        msg.includes('does not exist') ||
+        msg.includes('failed to fetch')
+      ) {
+        const activeDemo = getDemoReports().filter((item) => item.status !== 'resolved');
+        setReports(activeDemo);
+        prevIdsRef.current = new Set(activeDemo.map((r) => r.id));
+      }
       setError(fetchError.message);
       setLoading(false);
       return;
@@ -73,7 +84,7 @@ export function useRealtimeReports(options?: UseRealtimeReportsOptions) {
     void fetchActiveReports();
 
     const channel = supabase
-      .channel('live-map-reports')
+      .channel(makeUniqueChannelName('live-map-reports'))
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'reports' },

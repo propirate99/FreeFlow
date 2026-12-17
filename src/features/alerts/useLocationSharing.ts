@@ -48,12 +48,16 @@ export function useLocationSharing(enabled = true): SharedLocationState {
       if (now - lastUpsertAtRef.current < UPSERT_THROTTLE_MS) return;
       lastUpsertAtRef.current = now;
 
-      await supabase.rpc('upsert_location', {
-        p_user: userId,
-        p_lat: lat,
-        p_lng: lng,
-        p_heading: nextHeading,
-      });
+      try {
+        await supabase.rpc('upsert_location', {
+          p_user: userId,
+          p_lat: lat,
+          p_lng: lng,
+          p_heading: nextHeading,
+        });
+      } catch {
+        // Ignore network / unmigrated RPC failures for background location sharing
+      }
     };
 
     const watchId = navigator.geolocation.watchPosition(

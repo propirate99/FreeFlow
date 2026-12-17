@@ -6,7 +6,7 @@ import {
   haversineDistanceMeters,
   isWithinHeadingCone,
 } from '../../core/geo';
-import { isSupabaseConfigured, supabase } from '../../core/supabase';
+import { isSupabaseConfigured, makeUniqueChannelName, supabase } from '../../core/supabase';
 import type { CategoryId, LatLng, Report, ReportRow } from '../../core/types';
 
 export interface NearbyAlert {
@@ -103,7 +103,7 @@ export function useNearbyAlerts(
     }
 
     const channel = supabase
-      .channel('nearby-report-alerts')
+      .channel(makeUniqueChannelName('nearby-report-alerts'))
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'reports' },

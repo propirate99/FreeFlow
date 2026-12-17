@@ -5,7 +5,7 @@ import {
   updateDemoDepartment,
   updateDemoStatus,
 } from '../../core/demoStore';
-import { isSupabaseConfigured, supabase } from '../../core/supabase';
+import { isSupabaseConfigured, makeUniqueChannelName, supabase } from '../../core/supabase';
 import type { Department, Report, ReportRow, ReportStatus } from '../../core/types';
 
 function sortReports(list: Report[]): Report[] {
@@ -44,6 +44,15 @@ export function useAdminReports() {
       .order('created_at', { ascending: false });
 
     if (fetchError) {
+      const msg = fetchError.message.toLowerCase();
+      if (
+        fetchError.code === 'PGRST205' ||
+        msg.includes('schema cache') ||
+        msg.includes('does not exist') ||
+        msg.includes('failed to fetch')
+      ) {
+        setReports(sortReports(getDemoReports()));
+      }
       setError(fetchError.message);
       setLoading(false);
       return;
@@ -66,7 +75,7 @@ export function useAdminReports() {
     void fetchReports();
 
     const channel = supabase
-      .channel('admin-reports-realtime')
+      .channel(makeUniqueChannelName('admin-reports-realtime'))
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'reports' },

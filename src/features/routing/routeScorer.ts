@@ -1,29 +1,103 @@
-import { PRIORITY_CONFIG } from "@config/priority";
-import { distanceToPolylineMeters } from "@core/geo";
-import type { CivicReport, RouteCandidate, ScoredRoute } from "@core/types";
+import { PRIORITY_CONFIG } from '@config/priority';
+import { getCategoryMeta } from '../../config/categories';
+import { distanceToPolylineMeters, pointToPolylineDistanceMeters } from '../../core/geo';
+import type {
+  CivicReport,
+  Report,
+  RouteCandidate,
+  RouteOption,
+  RoutingMode,
+  ScoredRoute,
+  ScoredRouteCandidate,
+} from '../../core/types';
+
+const BLOCKAGE_RADIUS_METERS = 50;
 
 export interface ScoreRoutesOptions {
   emergencyMode?: boolean;
   proximityMeters?: number;
 }
 
-/**
- * Evaluates OSRM route alternatives against active road blockages and cleanliness hotspots.
- * Lower totalCostSec wins; emergencyMode increases blockage avoidance penalty.
- */
+export function scoreRoutes(
+  routes: readonly RouteOption[],
+  reports: readonly Report[],
+  mode?: RoutingMode,
+): ScoredRoute[];
 export function scoreRoutes(
   candidates: RouteCandidate[],
   reports: CivicReport[],
-  options: ScoreRoutesOptions = {},
-): ScoredRoute[] {
-  const emergencyMode = options.emergencyMode ?? false;
+  options?: ScoreRoutesOptions,
+): ScoredRouteCandidate[];
+export function scoreRoutes(
+  routesOrCandidates: readonly RouteOption[] | RouteCandidate[],
+  reports: readonly Report[] | CivicReport[],
+  modeOrOptions?: RoutingMode | ScoreRoutesOptions,
+): ScoredRoute[] | ScoredRouteCandidate[] {
+  const isRouteOptionList =
+    routesOrCandidates.length > 0
+      ? 'geometry' in routesOrCandidates[0]
+      : typeof modeOrOptions === 'string';
+
+  if (isRouteOptionList) {
+    const mode: RoutingMode = typeof modeOrOptions === 'string' ? modeOrOptions : 'normal';
+    const routes = routesOrCandidates as readonly RouteOption[];
+    const typedReports = reports as readonly Report[];
+    const activeReports = typedReports.filter((r) => r.status !== 'resolved');
+    const emergencyMultiplier = mode === 'emergency' ? 3 : 1;
+
+    const evaluated = routes.map((route) => {
+      const blockingReports: Report[] = [];
+
+      for (const report of activeReports) {
+        const dist = pointToPolylineDistanceMeters(
+          { lat: report.lat, lng: report.lng },
+          route.geometry,
+        );
+        if (dist <= BLOCKAGE_RADIUS_METERS) {
+          blockingReports.push(report);
+        }
+      }
+
+      const severityWeight = blockingReports.reduce((sum, report) => {
+        const catWeight = getCategoryMeta(report.category).weight;
+        return sum + catWeight * Math.max(1, report.severity) * 45;
+      }, 0);
+
+      const blockageCount = blockingReports.length;
+      const cost =
+        route.duration +
+        (blockageCount > 0 ? severityWeight * emergencyMultiplier : 0);
+
+      return {
+        ...route,
+        blockageCount,
+        blockingReportIds: blockingReports.map((r) => r.id),
+        cost,
+        isBest: false,
+      };
+    });
+
+    evaluated.sort((a, b) => a.cost - b.cost);
+
+    if (evaluated.length > 0) {
+      evaluated[0] = { ...evaluated[0], isBest: true };
+    }
+
+    return evaluated;
+  }
+
+  const candidates = routesOrCandidates as RouteCandidate[];
+  const civicReports = reports as CivicReport[];
+  const opts: ScoreRoutesOptions =
+    typeof modeOrOptions === 'object' && modeOrOptions !== null ? modeOrOptions : {};
+  const emergencyMode = opts.emergencyMode ?? false;
   const proximityMeters =
-    options.proximityMeters ?? PRIORITY_CONFIG.routeBlockageProximityMeters;
-  const activeReports = reports.filter(
-    (r) => r.is_real && r.status !== "resolved" && r.status !== "rejected",
+    opts.proximityMeters ?? PRIORITY_CONFIG.routeBlockageProximityMeters;
+  const activeReports = civicReports.filter(
+    (r) => r.is_real && r.status !== 'resolved' && r.status !== 'rejected',
   );
 
-  const scored: ScoredRoute[] = candidates.map((candidate) => {
+  const scored: ScoredRouteCandidate[] = candidates.map((candidate) => {
     let blockagesHit = 0;
     let cleanlinessHit = 0;
     let penaltySec = 0;
@@ -34,7 +108,7 @@ export function scoreRoutes(
         candidate.coordinates,
       );
       if (dist <= proximityMeters) {
-        if (report.type === "blockage") {
+        if (report.type === 'blockage') {
           blockagesHit += 1;
           const multiplier = emergencyMode
             ? PRIORITY_CONFIG.emergencyBlockageMultiplier

@@ -1,16 +1,17 @@
-import { registerFeature } from "@core/registry";
-import { LiveReportsLayer } from "./LiveReportsLayer";
+import { registerFeature } from '@core/registry';
+import { LiveMapScreen } from './LiveMapScreen';
 
 export function registerMapFeature() {
   registerFeature({
-    id: "map",
-    label: "Live Map",
-    icon: "🗺️",
+    id: 'map',
+    label: 'Live Map',
+    icon: '🗺️',
     order: 10,
-    route: "/",
-    MapLayer: LiveReportsLayer,
+    route: '/map',
+    Panel: LiveMapScreen,
   });
 }
 
-export { LiveReportsLayer };
-export { useRealtimeReports } from "./useRealtimeReports";
+export { LiveMapScreen };
+export { LiveReportsLayer, ReportBottomSheet } from './LiveReportsLayer';
+export { useRealtimeReports } from './useRealtimeReports';

@@ -1,17 +1,36 @@
-export type UserRole = "citizen" | "officer" | "shop";
+export type UserRole = 'citizen' | 'officer' | 'shop';
 
 export type ReportCategory =
-  | "drainage"
-  | "waste"
-  | "fallen_tree"
-  | "accident"
-  | "construction"
-  | "festival"
-  | "property_damage";
+  | 'drainage'
+  | 'waste'
+  | 'fallen_tree'
+  | 'accident'
+  | 'construction'
+  | 'festival'
+  | 'property_damage';
 
-export type ReportType = "blockage" | "cleanliness";
+export type CategoryId =
+  | 'tree'
+  | 'accident'
+  | 'construction'
+  | 'event'
+  | 'drainage'
+  | 'waste'
+  | 'damage';
 
-export type ReportStatus = "open" | "assigned" | "in_progress" | "resolved" | "rejected";
+export type Department =
+  | 'Sanitation'
+  | 'Parks'
+  | 'Traffic Police'
+  | 'Public Works'
+  | 'Police'
+  | 'Civic Maintenance';
+
+export type ReportType = 'blockage' | 'cleanliness';
+
+export type ReportStatus = 'open' | 'assigned' | 'in_progress' | 'resolved';
+
+export type CivicReportStatus = ReportStatus | 'rejected';
 
 export interface LatLng {
   lat: number;
@@ -42,14 +61,101 @@ export interface CivicReport {
   priority: number;
   road_factor?: number;
   department: string;
-  status: ReportStatus;
+  status: CivicReportStatus;
   created_at: string;
   assigned_at?: string | null;
   resolved_at?: string | null;
   resolution_image_url?: string | null;
 }
 
-export interface ShopOffer {
+export interface CategoryItem {
+  id: CategoryId;
+  label: string;
+  emoji: string;
+  color: string;
+  type: ReportType;
+  department: Department;
+  weight: number;
+}
+
+export type Report = {
+  id: string;
+  image_url: string;
+  lat: number;
+  lng: number;
+  gps_accuracy: number | null;
+  category: CategoryId;
+  type: ReportType;
+  severity: number;
+  ai_description: string | null;
+  cluster_count: number;
+  priority: number;
+  department: Department | null;
+  status: ReportStatus;
+  created_at: string;
+  assigned_at: string | null;
+  resolved_at: string | null;
+};
+
+export type ReportRow = {
+  id: string;
+  user_id?: string | null;
+  image_url: string;
+  image_hash?: string | null;
+  geom: string;
+  gps_accuracy: number | null;
+  category: string;
+  type: ReportType;
+  severity: number;
+  is_real?: boolean;
+  ai_description: string | null;
+  cluster_id?: string | null;
+  cluster_count: number;
+  priority: number;
+  road_factor?: number;
+  department: string | null;
+  status: ReportStatus;
+  created_at: string;
+  assigned_at: string | null;
+  resolved_at: string | null;
+  resolution_image_url?: string | null;
+};
+
+export type ReportInsert = {
+  id?: string;
+  user_id?: string | null;
+  image_url: string;
+  image_hash?: string | null;
+  geom: string;
+  gps_accuracy?: number | null;
+  category: string;
+  type: ReportType;
+  severity?: number;
+  is_real?: boolean;
+  ai_description?: string | null;
+  cluster_id?: string | null;
+  cluster_count?: number;
+  priority?: number;
+  road_factor?: number;
+  department?: string | null;
+  status?: ReportStatus;
+  created_at?: string;
+  assigned_at?: string | null;
+  resolved_at?: string | null;
+};
+
+export type ReportUpdate = {
+  department?: string | null;
+  status?: ReportStatus;
+  assigned_at?: string | null;
+  resolved_at?: string | null;
+  severity?: number;
+  priority?: number;
+  ai_description?: string | null;
+  resolution_image_url?: string | null;
+};
+
+export type ShopOffer = {
   id: string;
   name: string;
   lat: number;
@@ -58,7 +164,48 @@ export interface ShopOffer {
   radius_m: number;
   active: boolean;
   distance_m?: number;
-}
+};
+
+export type Database = {
+  public: {
+    Tables: {
+      reports: {
+        Row: ReportRow;
+        Insert: ReportInsert;
+        Update: ReportUpdate;
+        Relationships: [];
+      };
+    };
+    Views: {
+      reports_view: {
+        Row: Report;
+        Relationships: [];
+      };
+    };
+    Functions: {
+      find_nearby_shop_offers: {
+        Args: { p_lat: number; p_lng: number };
+        Returns: {
+          id: string;
+          name: string;
+          offer: string;
+          radius_m: number;
+          distance_m: number;
+        }[];
+      };
+      find_nearby_users: {
+        Args: { p_lat: number; p_lng: number; p_radius_m?: number };
+        Returns: {
+          user_id: string;
+          heading_deg: number | null;
+          distance_m: number;
+        }[];
+      };
+    };
+    Enums: Record<string, never>;
+    CompositeTypes: Record<string, never>;
+  };
+};
 
 export interface AIAnalysisResult {
   category: ReportCategory;
@@ -66,7 +213,31 @@ export interface AIAnalysisResult {
   severity: 1 | 2 | 3 | 4 | 5;
   is_real: boolean;
   ai_description: string;
-  source: "gemini" | "fallback";
+  source: 'gemini' | 'fallback';
+}
+
+export type RoutingMode = 'normal' | 'emergency';
+
+export interface RouteOption {
+  id: string;
+  distance: number; // meters
+  duration: number; // seconds
+  geometry: LatLng[];
+  summary?: string;
+}
+
+export interface ScoredRoute extends RouteOption {
+  blockageCount: number;
+  blockingReportIds: string[];
+  cost: number;
+  isBest: boolean;
+}
+
+export interface NominatimPlace {
+  place_id: number;
+  display_name: string;
+  lat: number;
+  lng: number;
 }
 
 export interface RouteCandidate {
@@ -77,11 +248,56 @@ export interface RouteCandidate {
   summary?: string;
 }
 
-export interface ScoredRoute extends RouteCandidate {
+export interface ScoredRouteCandidate extends RouteCandidate {
   blockagesHit: number;
   cleanlinessHit: number;
   penaltySec: number;
   totalCostSec: number;
   isRecommended: boolean;
   isCleanerRoute: boolean;
+}
+
+export type GeoStatus = 'idle' | 'improving' | 'ready' | 'denied' | 'error';
+
+export interface GeoState {
+  lat: number | null;
+  lng: number | null;
+  accuracy: number | null;
+  status: GeoStatus;
+  errorMessage: string | null;
+  retry: () => void;
+}
+
+export type SubmitState = 'idle' | 'uploading' | 'done' | 'error';
+
+export interface SubmitReportInput {
+  image_url: string;
+  lat: number;
+  lng: number;
+  accuracy: number;
+  category: CategoryId;
+}
+
+export interface SubmitReportResult {
+  report: Report;
+  source: 'edge-function' | 'direct-insert' | 'demo';
+}
+
+export type AppThemeMode = 'light' | 'dark' | 'auto';
+
+export interface AppPreferences {
+  theme: AppThemeMode;
+  glassBlur: number;
+  pushAlerts: boolean;
+  slaEscalations: boolean;
+  preciseGpsTelemetry: boolean;
+  anonymousReporting: boolean;
+}
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  provider: 'apple' | 'google' | 'guest';
+  avatarInitials: string;
 }

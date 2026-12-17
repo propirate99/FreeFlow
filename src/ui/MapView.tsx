@@ -1,53 +1,77 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import L, { type Map as LeafletMap } from "leaflet";
-import "leaflet/dist/leaflet.css";
-import type { LatLng } from "../core/types";
+import { useEffect, type ReactNode } from 'react';
+import 'leaflet/dist/leaflet.css';
+import { MapContainer, TileLayer, useMap } from 'react-leaflet';
+import type { LatLng } from '../core/types';
+
+export const DEMO_FALLBACK_CENTER: LatLng = {
+  lat: 12.9716,
+  lng: 77.5946,
+};
+
+interface MapCenterSyncProps {
+  center: LatLng;
+  zoom: number;
+  shouldRecenter: boolean;
+}
+
+function MapCenterSync({ center, zoom, shouldRecenter }: MapCenterSyncProps) {
+  const map = useMap();
+
+  useEffect(() => {
+    const container = map.getContainer();
+    const observer = new ResizeObserver(() => {
+      map.invalidateSize();
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [map]);
+
+  useEffect(() => {
+    if (!shouldRecenter) return;
+    map.flyTo([center.lat, center.lng], zoom, { duration: 0.65 });
+  }, [map, center.lat, center.lng, zoom, shouldRecenter]);
+
+  return null;
+}
 
 interface MapViewProps {
   center?: LatLng;
   zoom?: number;
-  children?: (map: LeafletMap) => ReactNode;
+  shouldRecenter?: boolean;
+  className?: string;
+  children?: ReactNode;
 }
 
-const DEFAULT_CENTER: LatLng = { lat: 12.3051, lng: 76.6551 }; // Mysuru
-
 export function MapView({
-  center = DEFAULT_CENTER,
-  zoom = 13,
+  center = DEMO_FALLBACK_CENTER,
+  zoom = 14,
+  shouldRecenter = false,
+  className = 'h-full w-full',
   children,
 }: MapViewProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const [mapInstance, setMapInstance] = useState<LeafletMap | null>(null);
-
-  useEffect(() => {
-    if (!containerRef.current) return;
-
-    const map = L.map(containerRef.current, {
-      center: [center.lat, center.lng],
-      zoom,
-    });
-
-    const tileUrl =
-      import.meta.env.VITE_MAP_TILE_URL ??
-      "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-
-    L.tileLayer(tileUrl, {
-      attribution: "&copy; OpenStreetMap contributors",
-      maxZoom: 19,
-    }).addTo(map);
-
-    setMapInstance(map);
-
-    return () => {
-      setMapInstance(null);
-      map.remove();
-    };
-  }, [center.lat, center.lng, zoom]);
-
   return (
-    <div className="ff-map-wrapper">
-      <div ref={containerRef} className="ff-map" />
-      {mapInstance && children ? children(mapInstance) : null}
+    <div className={className}>
+      <MapContainer
+        center={[center.lat, center.lng]}
+        zoom={zoom}
+        zoomControl={false}
+        scrollWheelZoom
+        className="h-full w-full"
+      >
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+          url={
+            import.meta.env.VITE_MAP_TILE_URL ??
+            'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
+          }
+        />
+        <MapCenterSync
+          center={center}
+          zoom={zoom}
+          shouldRecenter={shouldRecenter}
+        />
+        {children}
+      </MapContainer>
     </div>
   );
 }

@@ -1,18 +1,23 @@
-import { useMemo, useState } from "react";
-import { FEATURE_FLAGS } from "@config/features";
-import { AuthProvider } from "@core/auth";
-import { getRegisteredFeatures } from "@core/registry";
-import { registerAdminFeature } from "@features/admin";
-import { registerAdsFeature, ShopOfferCard } from "@features/ads";
-import { AlertBanner, registerAlertsFeature, useNearbyAlerts } from "@features/alerts";
-import { registerCleanlinessFeature } from "@features/cleanliness";
-import { LiveReportsLayer, registerMapFeature, useRealtimeReports } from "@features/map";
-import { registerReportFeature } from "@features/report";
-import { DestinationSearch, registerRoutingFeature } from "@features/routing";
-import { MapView } from "@ui/MapView";
-import { Toast } from "@ui/Toast";
+import { FEATURE_FLAGS } from '@config/features';
+import { AuthProvider } from '@core/auth';
+import { registerAlertsFeature } from '@features/alerts';
+import { registerAdsFeature } from '@features/ads';
+import { registerCleanlinessFeature } from '@features/cleanliness';
+import { LiveMapScreen, registerMapFeature } from '@features/map';
+import { registerRoutingFeature } from '@features/routing';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { AppShell } from './components/AppShell';
+import { CommandBarModal } from './components/CommandBarModal';
+import { AppProvider } from './core/AppContext';
+import { ActivityScreen } from './features/activity/ActivityScreen';
+import { Dashboard, registerAdminFeature } from './features/admin';
+import { useAdminReports } from './features/admin/useAdminReports';
+import { LoginScreen } from './features/auth/LoginScreen';
+import { HomeDashboard } from './features/home/HomeDashboard';
+import { ReportScreen, registerReportFeature } from './features/report';
+import { SettingsScreen } from './features/settings/SettingsScreen';
 
-// Register modular features from the registry
+// Register modular features in the registry for compatibility with feature plugins
 if (FEATURE_FLAGS.enableRealtimeMap) registerMapFeature();
 if (FEATURE_FLAGS.enableCameraOnlyReport) registerReportFeature();
 if (FEATURE_FLAGS.enableRouting) registerRoutingFeature();
@@ -21,64 +26,36 @@ if (FEATURE_FLAGS.enableShopOffers) registerAdsFeature();
 if (FEATURE_FLAGS.enableCleanRouteTag) registerCleanlinessFeature();
 if (FEATURE_FLAGS.enableAdminDashboard) registerAdminFeature();
 
-function FreeFlowShell() {
-  const features = useMemo(() => getRegisteredFeatures(), []);
-  const navFeatures = features.filter((f) => f.route);
-  const [activeTab, setActiveTab] = useState<string>(navFeatures[0]?.id ?? "map");
-
-  const { reports } = useRealtimeReports();
-  const alerts = useNearbyAlerts(reports);
-
-  const selectedFeature = navFeatures.find((f) => f.id === activeTab);
-  const ActivePanel = selectedFeature?.Panel;
+function AppRoutes() {
+  const { reports } = useAdminReports();
 
   return (
-    <div className="ff-shell">
-      <header className="ff-topbar">
-        <div>
-          <strong>FreeFlow</strong> <span className="ff-muted">Team OG · OP46</span>
-        </div>
-        <nav className="ff-nav" aria-label="Primary navigation">
-          {navFeatures.map((feat) => (
-            <button
-              key={feat.id}
-              type="button"
-              className={feat.id === activeTab ? "is-active" : ""}
-              onClick={() => setActiveTab(feat.id)}
-            >
-              {feat.icon} {feat.label}
-            </button>
-          ))}
-        </nav>
-      </header>
-
-      <main className="ff-main">
-        {FEATURE_FLAGS.enableNearbyAlerts ? <AlertBanner alerts={alerts} /> : null}
-
-        {activeTab === "map" ? (
-          <>
-            <MapView>
-              {(map) => <LiveReportsLayer map={map} reports={reports} routes={[]} />}
-            </MapView>
-            {FEATURE_FLAGS.enableShopOffers ? <ShopOfferCard /> : null}
-          </>
-        ) : activeTab === "routing" ? (
-          <DestinationSearch reports={reports} />
-        ) : ActivePanel ? (
-          <ActivePanel />
-        ) : null}
-      </main>
-
-      <Toast />
-    </div>
+    <AppShell>
+      <Routes>
+        <Route path="/" element={<HomeDashboard />} />
+        <Route path="/map" element={<LiveMapScreen />} />
+        <Route path="/routes" element={<LiveMapScreen />} />
+        <Route path="/report" element={<ReportScreen />} />
+        <Route path="/admin" element={<Dashboard />} />
+        <Route path="/activity" element={<ActivityScreen />} />
+        <Route path="/settings" element={<SettingsScreen />} />
+        <Route path="/login" element={<LoginScreen />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+      <CommandBarModal reports={reports} />
+    </AppShell>
   );
 }
 
 export function App() {
   return (
-    <AuthProvider>
-      <FreeFlowShell />
-    </AuthProvider>
+    <BrowserRouter>
+      <AuthProvider>
+        <AppProvider>
+          <AppRoutes />
+        </AppProvider>
+      </AuthProvider>
+    </BrowserRouter>
   );
 }
 

@@ -1,11 +1,11 @@
 import type { ComponentType } from "react";
 import type { Map as LeafletMap } from "leaflet";
-import type { CivicReport, ScoredRoute } from "./types";
+import type { CivicReport, ScoredRoute, ScoredRouteCandidate } from "./types";
 
 export interface MapLayerProps {
   map: LeafletMap;
   reports: CivicReport[];
-  routes: ScoredRoute[];
+  routes: (ScoredRoute | ScoredRouteCandidate)[];
 }
 
 export interface FeatureModule {

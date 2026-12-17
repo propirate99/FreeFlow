@@ -1,0 +1,221 @@
+import { useNavigate } from 'react-router';
+import { AppleLogoIcon, GoogleLogoIcon } from '../../components/Icons';
+import { useApp } from '../../core/AppContext';
+import type { AppThemeMode } from '../../core/types';
+
+export function SettingsScreen() {
+  const navigate = useNavigate();
+  const { preferences, updatePreference, user, signOut } = useApp();
+
+  const handleSignOut = async () => {
+    await signOut();
+    navigate('/login');
+  };
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <header className="glass-surface rounded-[28px] px-6 py-5">
+        <h1 className="text-primary-ink text-2xl font-bold tracking-tight">
+          Settings & Glass Preferences
+        </h1>
+        <p className="text-secondary-ink mt-1 text-sm">
+          Manage your connected identity, Liquid Glass translucency, and telemetry privacy.
+        </p>
+      </header>
+
+      {/* Account Group */}
+      <section className="space-y-2">
+        <h2 className="text-secondary-ink px-3 text-xs font-semibold uppercase tracking-wider">
+          Account
+        </h2>
+        <div className="glass-surface divide-y divide-white/40 rounded-[28px]">
+          <div className="flex items-center justify-between px-5 py-4">
+            <div className="flex items-center gap-3.5">
+              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-indigo-600 text-sm font-bold text-white">
+                {user.avatarInitials}
+              </div>
+              <div>
+                <p className="text-primary-ink text-sm font-semibold">{user.name}</p>
+                <p className="text-secondary-ink text-xs">{user.email}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/login')}
+              className="glass-control rounded-full px-3.5 py-1.5 text-xs font-semibold text-sky-700"
+            >
+              Switch
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between px-5 py-3.5">
+            <div className="flex items-center gap-3 text-sm">
+              <AppleLogoIcon className="text-primary-ink h-4 w-4" />
+              <span className="text-primary-ink font-medium">Apple ID</span>
+            </div>
+            <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-800">
+              {user.provider === 'apple' ? 'Connected' : 'Available'}
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between px-5 py-3.5">
+            <div className="flex items-center gap-3 text-sm">
+              <GoogleLogoIcon className="h-4 w-4" />
+              <span className="text-primary-ink font-medium">Google Account</span>
+            </div>
+            <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-800">
+              {user.provider === 'google' ? 'Connected' : 'Available'}
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* Appearance Group */}
+      <section className="space-y-2">
+        <h2 className="text-secondary-ink px-3 text-xs font-semibold uppercase tracking-wider">
+          Appearance & Liquid Glass
+        </h2>
+        <div className="glass-surface divide-y divide-white/40 rounded-[28px]">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+            <div>
+              <p className="text-primary-ink text-sm font-semibold">Glass Tint</p>
+              <p className="text-secondary-ink text-xs">
+                Adaptive ambient mesh and surface frosting
+              </p>
+            </div>
+
+            <div className="glass-control inline-flex items-center p-1" role="group" aria-label="Theme mode">
+              {(['light', 'dark', 'auto'] as AppThemeMode[]).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => updatePreference('theme', mode)}
+                  className={`rounded-full px-3.5 py-1 text-xs font-semibold capitalize transition ${
+                    preferences.theme === mode
+                      ? 'bg-white/90 text-slate-900 shadow-sm'
+                      : 'text-secondary-ink hover:text-primary-ink'
+                  }`}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="px-5 py-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-primary-ink text-sm font-semibold">Blur Intensity</p>
+                <p className="text-secondary-ink text-xs">
+                  Adjusts optical backdrop refraction across cards
+                </p>
+              </div>
+              <span className="text-primary-ink text-xs font-bold tabular-nums">
+                {preferences.glassBlur}px
+              </span>
+            </div>
+            <input
+              type="range"
+              min={12}
+              max={40}
+              step={2}
+              value={preferences.glassBlur}
+              onChange={(e) => updatePreference('glassBlur', Number(e.target.value))}
+              aria-label="Blur intensity"
+              className="mt-3 w-full accent-sky-600"
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* Notifications Group */}
+      <section className="space-y-2">
+        <h2 className="text-secondary-ink px-3 text-xs font-semibold uppercase tracking-wider">
+          Notifications
+        </h2>
+        <div className="glass-surface divide-y divide-white/40 rounded-[28px]">
+          <ToggleRow
+            title="Live Incident Alerts"
+            subtitle="Notify when nearby blockages enter priority queue"
+            checked={preferences.pushAlerts}
+            onChange={(next) => updatePreference('pushAlerts', next)}
+          />
+          <ToggleRow
+            title="SLA Breach Escalations"
+            subtitle="Highlight overdue reports in dispatch toolbar"
+            checked={preferences.slaEscalations}
+            onChange={(next) => updatePreference('slaEscalations', next)}
+          />
+        </div>
+      </section>
+
+      {/* Privacy Group */}
+      <section className="space-y-2">
+        <h2 className="text-secondary-ink px-3 text-xs font-semibold uppercase tracking-wider">
+          Privacy
+        </h2>
+        <div className="glass-surface divide-y divide-white/40 rounded-[28px]">
+          <ToggleRow
+            title="High-Accuracy GPS Telemetry"
+            subtitle="Attach sub-100m accuracy metadata to field photos"
+            checked={preferences.preciseGpsTelemetry}
+            onChange={(next) => updatePreference('preciseGpsTelemetry', next)}
+          />
+          <ToggleRow
+            title="Anonymous Citizen Submission"
+            subtitle="Hide personal profile handle on public cluster pins"
+            checked={preferences.anonymousReporting}
+            onChange={(next) => updatePreference('anonymousReporting', next)}
+          />
+        </div>
+      </section>
+
+      <div className="pt-2">
+        <button
+          type="button"
+          onClick={() => void handleSignOut()}
+          className="glass-surface glass-control spring-press w-full rounded-full py-3.5 text-sm font-semibold text-rose-700"
+        >
+          Sign Out
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ToggleRow({
+  title,
+  subtitle,
+  checked,
+  onChange,
+}: {
+  title: string;
+  subtitle: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4 px-5 py-4">
+      <div>
+        <p className="text-primary-ink text-sm font-semibold">{title}</p>
+        <p className="text-secondary-ink text-xs">{subtitle}</p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={title}
+        onClick={() => onChange(!checked)}
+        className={`relative h-7 w-12 shrink-0 rounded-full border border-white/60 transition-colors ${
+          checked ? 'bg-emerald-500' : 'bg-slate-400/40'
+        }`}
+      >
+        <span
+          className={`block h-5 w-5 rounded-full bg-white shadow-md transition-transform ${
+            checked ? 'translate-x-6' : 'translate-x-1'
+          }`}
+        />
+      </button>
+    </div>
+  );
+}

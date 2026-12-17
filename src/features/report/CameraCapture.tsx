@@ -1,93 +1,293 @@
-import { useEffect, useRef, useState } from "react";
-import type { LatLng } from "@core/types";
-import { Button } from "@ui/Button";
-import { useReportSubmit } from "./useReportSubmit";
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { CameraIcon, CheckIcon } from '../../components/Icons';
 
-const FALLBACK_LOCATION: LatLng = { lat: 12.3125, lng: 76.6488 };
+const MAX_CAPTURE_WIDTH = 1280;
+const JPEG_QUALITY = 0.7;
 
-export function CameraCapture() {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [cameraActive, setCameraActive] = useState(false);
-  const [snapshot, setSnapshot] = useState<string | null>(null);
-  const [location, setLocation] = useState<LatLng>(FALLBACK_LOCATION);
-  const [accuracy, setAccuracy] = useState<number>(18);
-  const { submit, submitting, lastReport, error } = useReportSubmit();
+export async function captureVideoSnapshot(
+  video: HTMLVideoElement,
+): Promise<Blob> {
+  if (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
+    throw new Error('Camera frame not ready yet. Please try again.');
+  }
 
-  useEffect(() => {
-    if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        setAccuracy(pos.coords.accuracy);
+  const scale = Math.min(1, MAX_CAPTURE_WIDTH / video.videoWidth);
+  const width = Math.round(video.videoWidth * scale);
+  const height = Math.round(video.videoHeight * scale);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Could not initialize image canvas.');
+  }
+
+  ctx.drawImage(video, 0, 0, width, height);
+
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          reject(new Error('Failed to encode JPEG photo.'));
+          return;
+        }
+        resolve(blob);
       },
-      () => {
-        // Keep demo coordinates when geolocation permission is denied in browser preview
-      },
-      { enableHighAccuracy: true, timeout: 8000 },
+      'image/jpeg',
+      JPEG_QUALITY,
     );
+  });
+}
+
+type CameraErrorKind = 'insecure' | 'denied' | 'no-camera' | 'in-use' | 'unknown';
+
+interface CameraCaptureProps {
+  capturedBlob: Blob | null;
+  confirmedPhoto: boolean;
+  onCaptureDraft: (blob: Blob, previewUrl: string) => void;
+  onConfirmPhoto: () => void;
+  onRetake: () => void;
+}
+
+export function CameraCapture({
+  capturedBlob,
+  confirmedPhoto,
+  onCaptureDraft,
+  onConfirmPhoto,
+  onRetake,
+}: CameraCaptureProps) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [cameraReady, setCameraReady] = useState(false);
+  const [errorKind, setErrorKind] = useState<CameraErrorKind | null>(null);
+  const [errorText, setErrorText] = useState<string | null>(null);
+  const [capturing, setCapturing] = useState(false);
+
+  const stopTracks = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
   }, []);
 
-  const startCamera = async () => {
-    if (!navigator.mediaDevices?.getUserMedia) return;
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "environment" },
-      audio: false,
-    });
-    if (videoRef.current) {
-      videoRef.current.srcObject = stream;
-      await videoRef.current.play();
-      setCameraActive(true);
+  const startCamera = useCallback(async () => {
+    setErrorKind(null);
+    setErrorText(null);
+    setCameraReady(false);
+
+    const isLocalhost =
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1';
+
+    if (!window.isSecureContext && !isLocalhost) {
+      setErrorKind('insecure');
+      setErrorText('Live camera capture requires HTTPS. Open the deployed Vercel URL.');
+      return;
+    }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setErrorKind('no-camera');
+      setErrorText('No live camera API available in this browser.');
+      return;
+    }
+
+    let cancelled = false;
+    stopTracks();
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' },
+        audio: false,
+      });
+
+      if (cancelled) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+
+      streamRef.current = stream;
+      const video = videoRef.current;
+      if (video) {
+        video.srcObject = stream;
+        await video.play().catch(() => {
+          // Safari may finish play on loadedmetadata
+        });
+        setCameraReady(true);
+      }
+    } catch (err) {
+      const name = err instanceof DOMException ? err.name : '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        setErrorKind('denied');
+        setErrorText(
+          'Camera access was denied. Live photos cannot come from gallery — allow camera permission to report.',
+        );
+      } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        setErrorKind('no-camera');
+        setErrorText('No rear camera detected on this device.');
+      } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+        setErrorKind('in-use');
+        setErrorText('Camera is currently in use by another app. Close it and tap Retry.');
+      } else {
+        setErrorKind('unknown');
+        setErrorText('Could not start live camera preview.');
+      }
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [stopTracks]);
+
+  useEffect(() => {
+    let active = true;
+    const init = async () => {
+      if (!capturedBlob && active) {
+        await startCamera();
+      }
+    };
+    void init();
+    return () => {
+      active = false;
+      stopTracks();
+    };
+  }, [capturedBlob, startCamera, stopTracks]);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+      }
+    };
+  }, [previewUrl]);
+
+  const handleSnap = async () => {
+    const video = videoRef.current;
+    if (!video || capturing) return;
+    setCapturing(true);
+    try {
+      const blob = await captureVideoSnapshot(video);
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+      }
+      const nextUrl = URL.createObjectURL(blob);
+      setPreviewUrl(nextUrl);
+      stopTracks();
+      onCaptureDraft(blob, nextUrl);
+    } catch (err) {
+      setErrorKind('unknown');
+      setErrorText(err instanceof Error ? err.message : 'Snapshot failed.');
+    } finally {
+      setCapturing(false);
     }
   };
 
-  const capturePhoto = () => {
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-    if (!video || !canvas) return;
-    canvas.width = video.videoWidth || 640;
-    canvas.height = video.videoHeight || 480;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.8);
-    setSnapshot(dataUrl.split(",")[1] ?? null);
+  const handleRetake = () => {
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
+      setPreviewUrl(null);
+    }
+    onRetake();
   };
 
-  const handleSubmit = async () => {
-    if (!snapshot) return;
-    await submit(snapshot, location, accuracy);
-  };
+  if (capturedBlob && previewUrl) {
+    return (
+      <div className="relative h-full w-full overflow-hidden bg-slate-950">
+        <img
+          src={previewUrl}
+          alt="Captured road blockage preview"
+          className="h-full w-full object-cover"
+        />
+
+        {!confirmedPhoto ? (
+          <div className="absolute inset-x-0 bottom-8 z-20 flex items-center justify-center gap-4 px-5">
+            <button
+              type="button"
+              onClick={handleRetake}
+              className="glass-surface-elevated spring-press rounded-full px-6 py-3.5 text-sm font-semibold text-slate-900 shadow-lg"
+            >
+              Retake
+            </button>
+            <button
+              type="button"
+              onClick={onConfirmPhoto}
+              className="spring-press flex items-center gap-2 rounded-full bg-sky-600 px-7 py-3.5 text-sm font-semibold text-white shadow-xl shadow-sky-600/35"
+            >
+              <CheckIcon className="h-4 w-4" />
+              Use Photo
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={handleRetake}
+            className="glass-surface-elevated spring-press absolute right-4 top-20 z-20 rounded-full px-4 py-2 text-xs font-semibold text-slate-900"
+          >
+            Retake photo
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
-    <div className="ff-card">
-      <h2>Live Camera Report (No Gallery Upload)</h2>
-      <p className="ff-muted">
-        GPS: {location.lat.toFixed(5)}, {location.lng.toFixed(5)} (±{Math.round(accuracy)} m)
-      </p>
+    <div className="relative h-full w-full overflow-hidden bg-slate-950">
+      {/* Live Camera Preview — strictly no file input or gallery */}
+      <video
+        ref={videoRef}
+        autoPlay
+        playsInline
+        muted
+        className="h-full w-full object-cover"
+      />
 
-      <div className="ff-camera-stage">
-        <video ref={videoRef} playsInline muted className={cameraActive ? "ff-video" : "ff-hidden"} />
-        <canvas ref={canvasRef} className="ff-hidden" />
-      </div>
+      {!cameraReady && !errorKind ? (
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/60 px-6 text-center text-white">
+          <div className="mb-3 h-10 w-10 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+          <p className="text-sm font-medium">Opening live camera…</p>
+        </div>
+      ) : null}
 
-      <div className="ff-actions">
-        <Button type="button" variant="secondary" onClick={startCamera}>
-          {cameraActive ? "Camera Ready" : "Open Live Camera"}
-        </Button>
-        <Button type="button" onClick={capturePhoto} disabled={!cameraActive}>
-          Snap Photo
-        </Button>
-        <Button type="button" onClick={handleSubmit} disabled={!snapshot || submitting}>
-          {submitting ? "Verifying with AI..." : "Submit Report"}
-        </Button>
-      </div>
+      {errorKind ? (
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/75 px-6 backdrop-blur-md">
+          <div className="glass-surface-elevated max-w-sm rounded-3xl p-6 text-center">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-rose-500/15 text-rose-600">
+              <CameraIcon className="h-6 w-6" />
+            </div>
+            <h2 className="text-base font-bold text-slate-900">Camera Required</h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-slate-700">{errorText}</p>
+            <button
+              type="button"
+              onClick={() => void startCamera()}
+              className="spring-press mt-5 w-full rounded-full bg-sky-600 py-3 text-sm font-semibold text-white shadow-md"
+            >
+              Retry Camera
+            </button>
+          </div>
+        </div>
+      ) : null}
 
-      {error ? <p className="ff-error">{error}</p> : null}
-      {lastReport ? (
-        <div className="ff-summary">
-          <strong>{lastReport.category}</strong> · {lastReport.department} · Priority {lastReport.priority}
-          <p>{lastReport.ai_description}</p>
+      {/* Big Round Shutter Button */}
+      {cameraReady && !errorKind ? (
+        <div className="absolute inset-x-0 bottom-10 z-20 flex flex-col items-center gap-3">
+          <span className="rounded-full bg-black/45 px-3.5 py-1 text-xs font-medium text-white backdrop-blur-md">
+            Live camera only • Tap to capture
+          </span>
+          <button
+            type="button"
+            onClick={() => void handleSnap()}
+            disabled={capturing}
+            aria-label="Capture photo"
+            className="spring-press flex h-20 w-20 items-center justify-center rounded-full border-4 border-white bg-white/25 p-1.5 shadow-2xl backdrop-blur-md transition disabled:opacity-60"
+          >
+            <span className="h-full w-full rounded-full bg-white" />
+          </button>
         </div>
       ) : null}
     </div>

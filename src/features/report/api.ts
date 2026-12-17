@@ -1,84 +1,170 @@
-import { getDepartmentForCategory } from "@config/categories";
-import { PRIORITY_CONFIG, computePriorityScore } from "@config/priority";
-import { eventBus } from "@core/eventBus";
-import { supabase } from "@core/supabase";
-import type { CivicReport, LatLng } from "@core/types";
-import { analyzeReportImage } from "@services/ai";
+import { getCategoryMeta } from '../../config/categories';
+import { addDemoReport } from '../../core/demoStore';
+import { isSupabaseConfigured, supabase } from '../../core/supabase';
+import type {
+  Report,
+  SubmitReportInput,
+  SubmitReportResult,
+} from '../../core/types';
 
-export interface SubmitReportPayload {
-  imageBase64: string;
-  location: LatLng;
-  gpsAccuracy: number;
-  userId?: string | null;
-}
-
-async function hashBase64(input: string): Promise<string> {
-  if (typeof crypto !== "undefined" && crypto.subtle) {
-    const bytes = new TextEncoder().encode(input.slice(0, 4096));
-    const digest = await crypto.subtle.digest("SHA-256", bytes);
-    return Array.from(new Uint8Array(digest))
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
-  }
-  return `hash-${input.length}`;
-}
-
-export async function submitCivicReport(payload: SubmitReportPayload): Promise<CivicReport> {
-  if (payload.gpsAccuracy > PRIORITY_CONFIG.maxGpsAccuracyMeters) {
-    throw new Error(
-      `GPS accuracy (${Math.round(payload.gpsAccuracy)}m) exceeds ${PRIORITY_CONFIG.maxGpsAccuracyMeters}m limit.`,
-    );
-  }
-
-  const [analysis, imageHash] = await Promise.all([
-    analyzeReportImage(payload.imageBase64),
-    hashBase64(payload.imageBase64),
-  ]);
-
-  const department = getDepartmentForCategory(analysis.category);
-  const priority = computePriorityScore({
-    severity: analysis.severity,
-    clusterCount: 1,
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Could not convert captured photo.'));
+      }
+    };
+    reader.onerror = () => reject(new Error('Failed to read photo blob.'));
+    reader.readAsDataURL(blob);
   });
+}
 
-  const draft: CivicReport = {
-    id: crypto.randomUUID(),
-    user_id: payload.userId ?? null,
-    image_url: `data:image/jpeg;base64,${payload.imageBase64}`,
-    image_hash: imageHash,
-    lat: payload.location.lat,
-    lng: payload.location.lng,
-    gps_accuracy: payload.gpsAccuracy,
-    category: analysis.category,
-    type: analysis.type,
-    severity: analysis.severity,
-    is_real: analysis.is_real,
-    ai_description: analysis.ai_description,
-    priority,
-    department,
-    status: analysis.is_real ? "open" : "rejected",
-    created_at: new Date().toISOString(),
+export async function uploadImage(
+  blob: Blob,
+  userId = 'citizen-anon',
+): Promise<string> {
+  if (!isSupabaseConfigured || !supabase) {
+    return blobToDataUrl(blob);
+  }
+
+  const filePath = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
+
+  const { error: uploadError } = await supabase.storage
+    .from('report-images')
+    .upload(filePath, blob, {
+      contentType: 'image/jpeg',
+      cacheControl: '3600',
+      upsert: false,
+    });
+
+  if (uploadError) {
+    throw new Error(`Image upload failed: ${uploadError.message}`);
+  }
+
+  const { data } = supabase.storage
+    .from('report-images')
+    .getPublicUrl(filePath);
+
+  return data.publicUrl;
+}
+
+interface EdgeAnalyzeResponse extends Partial<Report> {
+  report?: Partial<Report> & { id?: string };
+  id?: string;
+}
+
+export async function submitReport(
+  input: SubmitReportInput,
+): Promise<SubmitReportResult> {
+  const categoryMeta = getCategoryMeta(input.category);
+
+  // Local Demo Mode when Supabase env vars are omitted
+  if (!isSupabaseConfigured || !supabase) {
+    const demoReport: Report = {
+      id: `rep-${Date.now().toString(36)}`,
+      image_url: input.image_url,
+      lat: input.lat,
+      lng: input.lng,
+      gps_accuracy: input.accuracy,
+      category: input.category,
+      type: categoryMeta.type,
+      severity: 3,
+      ai_description: `Live citizen capture (${categoryMeta.label}) — queued for AI enrichment.`,
+      cluster_count: 1,
+      priority: 72,
+      department: null,
+      status: 'open',
+      created_at: new Date().toISOString(),
+      assigned_at: null,
+      resolved_at: null,
+    };
+    addDemoReport(demoReport);
+    return { report: demoReport, source: 'demo' };
+  }
+
+  // 1. Try Member B's Edge Function 'analyze-report'
+  try {
+    const { data, error } = await supabase.functions.invoke<EdgeAnalyzeResponse>(
+      'analyze-report',
+      {
+        body: {
+          image_url: input.image_url,
+          lat: input.lat,
+          lng: input.lng,
+          accuracy: input.accuracy,
+          category: input.category,
+        },
+      },
+    );
+
+    if (!error && data) {
+      const returned = data.report ?? data;
+      const report: Report = {
+        id: returned.id ?? `fn-${Date.now()}`,
+        image_url: input.image_url,
+        lat: input.lat,
+        lng: input.lng,
+        gps_accuracy: input.accuracy,
+        category: input.category,
+        type: categoryMeta.type,
+        severity: returned.severity ?? 3,
+        ai_description: returned.ai_description ?? null,
+        cluster_count: returned.cluster_count ?? 1,
+        priority: returned.priority ?? 50,
+        department: returned.department ?? null,
+        status: returned.status ?? 'open',
+        created_at: returned.created_at ?? new Date().toISOString(),
+        assigned_at: returned.assigned_at ?? null,
+        resolved_at: returned.resolved_at ?? null,
+      };
+      return { report, source: 'edge-function' };
+    }
+  } catch {
+    // Fall through cleanly to direct insert so no citizen report is ever lost
+  }
+
+  // 2. Guaranteed Fallback: Direct insert into 'reports'
+  const { data: inserted, error: insertError } = await supabase
+    .from('reports')
+    .insert({
+      image_url: input.image_url,
+      geom: `SRID=4326;POINT(${input.lng} ${input.lat})`,
+      gps_accuracy: input.accuracy,
+      category: input.category,
+      type: categoryMeta.type,
+      department: categoryMeta.department,
+      status: 'open',
+    })
+    .select(
+      'id, image_url, gps_accuracy, category, type, severity, ai_description, cluster_count, priority, department, status, created_at, assigned_at, resolved_at',
+    )
+    .single();
+
+  if (insertError || !inserted) {
+    throw new Error(insertError?.message ?? 'Failed to save report.');
+  }
+
+  const fallbackReport: Report = {
+    id: inserted.id,
+    image_url: inserted.image_url,
+    lat: input.lat,
+    lng: input.lng,
+    gps_accuracy: inserted.gps_accuracy,
+    category: categoryMeta.id,
+    type: inserted.type,
+    severity: inserted.severity,
+    ai_description: inserted.ai_description,
+    cluster_count: inserted.cluster_count,
+    priority: inserted.priority,
+    department: (inserted.department as Report['department']) ?? null,
+    status: inserted.status,
+    created_at: inserted.created_at,
+    assigned_at: inserted.assigned_at,
+    resolved_at: inserted.resolved_at,
   };
 
-  if (supabase && analysis.is_real) {
-    await supabase.from("reports").insert({
-      id: draft.id,
-      user_id: draft.user_id,
-      image_url: draft.image_url,
-      image_hash: draft.image_hash,
-      geom: `POINT(${draft.lng} ${draft.lat})`,
-      gps_accuracy: draft.gps_accuracy,
-      category: draft.category,
-      type: draft.type,
-      severity: draft.severity,
-      is_real: draft.is_real,
-      ai_description: draft.ai_description,
-      priority: draft.priority,
-      department: draft.department,
-      status: draft.status,
-    });
-  }
-
-  eventBus.emit("report:submitted", draft);
-  return draft;
+  return { report: fallbackReport, source: 'direct-insert' };
 }

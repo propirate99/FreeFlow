@@ -1,0 +1,212 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  getDemoReports,
+  subscribeDemoReports,
+  updateDemoDepartment,
+  updateDemoStatus,
+} from '../../core/demoStore';
+import { isSupabaseConfigured, supabase } from '../../core/supabase';
+import type { Department, Report, ReportRow, ReportStatus } from '../../core/types';
+
+function sortReports(list: Report[]): Report[] {
+  return [...list].sort((a, b) => {
+    if (b.priority !== a.priority) return b.priority - a.priority;
+    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+  });
+}
+
+export function useAdminReports() {
+  const [reports, setReports] = useState<Report[]>(() =>
+    isSupabaseConfigured ? [] : getDemoReports(),
+  );
+  const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
+  const [error, setError] = useState<string | null>(null);
+  const reportsRef = useRef<Report[]>(reports);
+
+  useEffect(() => {
+    reportsRef.current = reports;
+  }, [reports]);
+
+  const fetchReports = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase) {
+      setReports(sortReports(getDemoReports()));
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    const { data, error: fetchError } = await supabase
+      .from('reports_view')
+      .select('*')
+      .order('priority', { ascending: false })
+      .order('created_at', { ascending: false });
+
+    if (fetchError) {
+      setError(fetchError.message);
+      setLoading(false);
+      return;
+    }
+
+    setReports(sortReports((data ?? []) as Report[]));
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) {
+      setReports(sortReports(getDemoReports()));
+      setLoading(false);
+      const unsubDemo = subscribeDemoReports(() => {
+        setReports(sortReports(getDemoReports()));
+      });
+      return unsubDemo;
+    }
+
+    void fetchReports();
+
+    const channel = supabase
+      .channel('admin-reports-realtime')
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'reports' },
+        async (payload) => {
+          const inserted = payload.new as ReportRow;
+          if (!supabase) return;
+          const { data } = await supabase
+            .from('reports_view')
+            .select('*')
+            .eq('id', inserted.id)
+            .single();
+
+          if (data) {
+            const viewRow = data as Report;
+            setReports((prev) => {
+              const withoutDup = prev.filter((item) => item.id !== viewRow.id);
+              return sortReports([viewRow, ...withoutDup]);
+            });
+          }
+        },
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'reports' },
+        (payload) => {
+          const updated = payload.new as ReportRow;
+          setReports((prev) =>
+            sortReports(
+              prev.map((item) => {
+                if (item.id !== updated.id) return item;
+                return {
+                  ...item,
+                  severity: updated.severity ?? item.severity,
+                  ai_description: updated.ai_description ?? item.ai_description,
+                  cluster_count: updated.cluster_count ?? item.cluster_count,
+                  priority: updated.priority ?? item.priority,
+                  department: (updated.department as Department | null) ?? item.department,
+                  status: updated.status ?? item.status,
+                  assigned_at: updated.assigned_at ?? item.assigned_at,
+                  resolved_at: updated.resolved_at ?? item.resolved_at,
+                };
+              }),
+            ),
+          );
+        },
+      )
+      .subscribe();
+
+    return () => {
+      void supabase?.removeChannel(channel);
+    };
+  }, [fetchReports]);
+
+  const assignDepartment = useCallback(
+    async (reportId: string, department: Department): Promise<boolean> => {
+      const assignedAt = new Date().toISOString();
+      const snapshot = reportsRef.current;
+
+      setReports((prev) =>
+        prev.map((r) =>
+          r.id === reportId
+            ? { ...r, department, status: 'assigned', assigned_at: assignedAt }
+            : r,
+        ),
+      );
+
+      if (!isSupabaseConfigured || !supabase) {
+        updateDemoDepartment(reportId, department);
+        return true;
+      }
+
+      const { error: updateError } = await supabase
+        .from('reports')
+        .update({
+          department,
+          status: 'assigned',
+          assigned_at: assignedAt,
+        })
+        .eq('id', reportId);
+
+      if (updateError) {
+        setReports(snapshot);
+        setError(`Could not assign department: ${updateError.message}`);
+        return false;
+      }
+
+      return true;
+    },
+    [],
+  );
+
+  const updateStatus = useCallback(
+    async (reportId: string, status: ReportStatus): Promise<boolean> => {
+      const resolvedAt = status === 'resolved' ? new Date().toISOString() : null;
+      const snapshot = reportsRef.current;
+
+      setReports((prev) =>
+        prev.map((r) =>
+          r.id === reportId
+            ? {
+                ...r,
+                status,
+                resolved_at: status === 'resolved' ? resolvedAt : r.resolved_at,
+              }
+            : r,
+        ),
+      );
+
+      if (!isSupabaseConfigured || !supabase) {
+        updateDemoStatus(reportId, status);
+        return true;
+      }
+
+      const patch: { status: ReportStatus; resolved_at?: string | null } = { status };
+      if (status === 'resolved') {
+        patch.resolved_at = resolvedAt;
+      }
+
+      const { error: updateError } = await supabase
+        .from('reports')
+        .update(patch)
+        .eq('id', reportId);
+
+      if (updateError) {
+        setReports(snapshot);
+        setError(`Could not update status: ${updateError.message}`);
+        return false;
+      }
+
+      return true;
+    },
+    [],
+  );
+
+  return {
+    reports,
+    loading,
+    error,
+    refresh: fetchReports,
+    assignDepartment,
+    updateStatus,
+  };
+}

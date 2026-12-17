@@ -1,9 +1,9 @@
-import type { CivicReport, ScoredRoute } from "./types";
+import type { CivicReport, ScoredRoute, ScoredRouteCandidate } from "./types";
 
 export interface EventMap {
   "report:submitted": CivicReport;
   "report:updated": CivicReport;
-  "route:selected": ScoredRoute;
+  "route:selected": ScoredRoute | ScoredRouteCandidate;
   "alert:nearby": { title: string; message: string; severity: number };
   "toast:show": { message: string; kind?: "info" | "success" | "warning" | "error" };
 }

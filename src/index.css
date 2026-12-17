@@ -758,7 +758,26 @@ html[data-theme='dark'] .ff-admin-meter {
   .ff-login-orb,
   .ff-login-card,
   .ambient-mesh::before,
-  .ambient-mesh::after {
-    animation: none;
+  .ambient-mesh::after,
+  .ff-pin-pulse,
+  .glass-shimmer::after {
+    animation: none !important;
   }
+}
+
+/* Hide horizontal scrollbar on mobile filter pill strip */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* GPU-accelerated Liquid Glass smoothness on mobile devices */
+.glass-surface,
+.glass-surface-elevated,
+.glass-control {
+  transform: translateZ(0);
+  will-change: transform;
 }

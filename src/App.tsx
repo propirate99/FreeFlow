@@ -1,159 +1,106 @@
+import { lazy, Suspense, type ReactNode } from 'react';
 import { AuthProvider } from '@core/auth';
-import { LiveMapScreen } from '@features/map';
-import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AppShell } from './components/AppShell';
 import { CommandBarModal } from './components/CommandBarModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { GlassCardSkeleton } from './components/GlassSkeleton';
 import { SplashScreen } from './components/SplashScreen';
 import { AppProvider, useApp } from './core/AppContext';
 import { bootstrapFeatures } from './core/bootstrapFeatures';
 import { getFeatures } from './core/registry';
-import type { AccountRole } from './core/types';
-import { ActivityScreen } from './features/activity/ActivityScreen';
-import { Dashboard } from './features/admin';
 import { useAdminReports } from './features/admin/useAdminReports';
-import { LoginScreen } from './features/auth/LoginScreen';
-import { HomeDashboard } from './features/home/HomeDashboard';
-import { ReportScreen } from './features/report';
-import { SettingsScreen } from './features/settings/SettingsScreen';
-import { BusinessPortalScreen } from './features/shops';
+import { LiveMapScreen } from './features/map/LiveMapScreen';
+
+const HomeDashboard = lazy(() =>
+  import('./features/home/HomeDashboard').then((m) => ({ default: m.HomeDashboard })),
+);
+const ReportScreen = lazy(() =>
+  import('./features/report/ReportScreen').then((m) => ({ default: m.ReportScreen })),
+);
+const Dashboard = lazy(() =>
+  import('./features/admin/Dashboard').then((m) => ({ default: m.Dashboard })),
+);
+const BusinessPortalScreen = lazy(() =>
+  import('./features/shops/BusinessPortalScreen').then((m) => ({
+    default: m.BusinessPortalScreen,
+  })),
+);
+const ActivityScreen = lazy(() =>
+  import('./features/activity/ActivityScreen').then((m) => ({
+    default: m.ActivityScreen,
+  })),
+);
+const SettingsScreen = lazy(() =>
+  import('./features/settings/SettingsScreen').then((m) => ({
+    default: m.SettingsScreen,
+  })),
+);
+const LoginScreen = lazy(() =>
+  import('./features/auth/LoginScreen').then((m) => ({ default: m.LoginScreen })),
+);
 
 bootstrapFeatures();
 
-function RootEntry() {
-  const { isAuthenticated, user } = useApp();
-  if (!isAuthenticated) {
-    return <LoginScreen />;
-  }
-  return <Navigate to={user.role === 'admin' ? '/admin' : '/user'} replace />;
+function RouteLoadingFallback() {
+  return (
+    <div className="p-4 pt-6">
+      <GlassCardSkeleton count={3} />
+    </div>
+  );
 }
 
-function RequireAuth({
-  children,
-  allowedRole,
-}: {
-  children: ReactNode;
-  allowedRole?: AccountRole;
-}) {
+function RequireAdmin({ children }: { children: ReactNode }) {
   const { isAuthenticated, user } = useApp();
-  if (!isAuthenticated) {
-    return <Navigate to="/" replace />;
-  }
-  if (allowedRole && user.role !== allowedRole) {
-    return <Navigate to={user.role === 'admin' ? '/admin' : '/user'} replace />;
+  if (!isAuthenticated || user.role !== 'admin') {
+    return <Navigate to="/login" replace />;
   }
   return <>{children}</>;
 }
 
 function AppRoutes() {
-  const { isAuthenticated } = useApp();
   const { reports } = useAdminReports();
   const dynamicRoutes = getFeatures().flatMap((feature) => feature.routes);
 
   return (
     <AppShell>
-      <Routes>
-        <Route path="/" element={<RootEntry />} />
-        <Route path="/login" element={<LoginScreen />} />
-        <Route
-          path="/user"
-          element={
-            <RequireAuth>
-              <HomeDashboard />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/map"
-          element={
-            <RequireAuth>
-              <LiveMapScreen />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/routes"
-          element={
-            <RequireAuth>
-              <LiveMapScreen />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/report"
-          element={
-            <RequireAuth>
-              <ReportScreen />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/admin"
-          element={
-            <RequireAuth allowedRole="admin">
-              <Dashboard />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/freeflow"
-          element={
-            <RequireAuth>
-              <LiveMapScreen />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/freeflow/report"
-          element={
-            <RequireAuth>
-              <ReportScreen />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/freeflow/admin"
-          element={
-            <RequireAuth allowedRole="admin">
-              <Dashboard />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/activity"
-          element={
-            <RequireAuth>
-              <ActivityScreen />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/offers"
-          element={
-            <RequireAuth>
-              <BusinessPortalScreen />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/settings"
-          element={
-            <RequireAuth>
-              <SettingsScreen />
-            </RequireAuth>
-          }
-        />
-        {dynamicRoutes.map((routeDef) => (
+      <Suspense fallback={<RouteLoadingFallback />}>
+        <Routes>
+          <Route path="/" element={<LiveMapScreen />} />
+          <Route path="/map" element={<LiveMapScreen />} />
+          <Route path="/routes" element={<LiveMapScreen />} />
+          <Route path="/freeflow" element={<LiveMapScreen />} />
+          <Route path="/home" element={<HomeDashboard />} />
+          <Route path="/user" element={<HomeDashboard />} />
+          <Route path="/report" element={<ReportScreen />} />
+          <Route path="/freeflow/report" element={<ReportScreen />} />
           <Route
-            key={routeDef.path}
-            path={routeDef.path}
-            element={<RequireAuth>{routeDef.element}</RequireAuth>}
+            path="/admin"
+            element={
+              <RequireAdmin>
+                <Dashboard />
+              </RequireAdmin>
+            }
           />
-        ))}
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-      {isAuthenticated ? <CommandBarModal reports={reports} /> : null}
+          <Route
+            path="/freeflow/admin"
+            element={
+              <RequireAdmin>
+                <Dashboard />
+              </RequireAdmin>
+            }
+          />
+          <Route path="/offers" element={<BusinessPortalScreen />} />
+          <Route path="/activity" element={<ActivityScreen />} />
+          <Route path="/settings" element={<SettingsScreen />} />
+          <Route path="/login" element={<LoginScreen />} />
+          {dynamicRoutes.map((routeDef) => (
+            <Route key={routeDef.path} path={routeDef.path} element={routeDef.element} />
+          ))}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
+      <CommandBarModal reports={reports} />
     </AppShell>
   );
 }

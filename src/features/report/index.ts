@@ -1,5 +1,9 @@
+import { lazy } from 'react';
 import { registerFeature } from '@core/registry';
-import { ReportScreen } from './ReportScreen';
+
+const LazyReportScreen = lazy(() =>
+  import('./ReportScreen').then((m) => ({ default: m.ReportScreen })),
+);
 
 export function registerReportFeature() {
   registerFeature({
@@ -8,11 +12,10 @@ export function registerReportFeature() {
     icon: '📷',
     order: 20,
     route: '/report',
-    Panel: ReportScreen,
+    Panel: LazyReportScreen,
   });
 }
 
-export { ReportScreen };
 export { CameraCapture } from './CameraCapture';
 export { CategoryChips } from './CategoryChips';
 export { useGeolocation } from './useGeolocation';

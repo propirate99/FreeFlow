@@ -80,8 +80,7 @@ export function ReportBottomSheet({ report, onClose }: ReportBottomSheetProps) {
 
   return (
     <div
-      className="fixed inset-x-0 bottom-0 z-40 mx-auto max-w-xl px-3 pb-3"
-      style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+      className="w-full"
       role="dialog"
       aria-label="Report details"
     >

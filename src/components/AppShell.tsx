@@ -11,7 +11,6 @@ import {
   HomeIcon,
   LogoutIcon,
   PlusIcon,
-  RouteCompassIcon,
   SettingsIcon,
   ShieldIcon,
 } from './Icons';
@@ -25,11 +24,26 @@ interface NavItem {
 
 function isNavItemActive(itemPath: string, pathname: string, search: string): boolean {
   const [basePath, query] = itemPath.split('?');
-  if (!pathname.startsWith(basePath) && !(basePath === '/' && pathname === '/')) {
-    return false;
+  if (basePath === '/' && !query) {
+    return (
+      pathname === '/' ||
+      pathname === '/map' ||
+      pathname === '/routes' ||
+      pathname === '/freeflow'
+    );
+  }
+  if (basePath === '/home' && !query) {
+    return pathname === '/home' || pathname === '/user';
   }
   if (basePath === '/admin' && !query) {
-    return !search.includes('section=dispatch') && !search.includes('section=security');
+    return (
+      (pathname.startsWith('/admin') || pathname.startsWith('/freeflow/admin')) &&
+      !search.includes('section=dispatch') &&
+      !search.includes('section=security')
+    );
+  }
+  if (!pathname.startsWith(basePath)) {
+    return false;
   }
   if (!query) {
     return pathname === basePath;
@@ -61,17 +75,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           path: '/admin?section=security',
           icon: <ShieldIcon className="h-5 w-5" />,
         },
-        { id: 'map', label: 'Live Map', path: '/map', icon: <GpsPinIcon className="h-5 w-5" /> },
-        { id: 'offers', label: 'Offers', path: '/offers', icon: <ActivityIcon className="h-5 w-5" /> },
+        { id: 'map', label: 'Live Map', path: '/', icon: <GpsPinIcon className="h-5 w-5" /> },
+        { id: 'offers', label: 'Local Offers', path: '/offers', icon: <ActivityIcon className="h-5 w-5" /> },
         { id: 'settings', label: 'Settings', path: '/settings', icon: <SettingsIcon className="h-5 w-5" /> },
       ];
     }
 
     return [
-      { id: 'user-home', label: 'Home', path: '/user', icon: <HomeIcon className="h-5 w-5" /> },
-      { id: 'routes', label: 'Safe Routes', path: '/routes', icon: <RouteCompassIcon className="h-5 w-5" /> },
-      { id: 'map', label: 'Live Map', path: '/map', icon: <GpsPinIcon className="h-5 w-5" /> },
-      { id: 'offers', label: 'Local Offers', path: '/offers', icon: <FlowWorkspaceIcon className="h-5 w-5" /> },
+      { id: 'map', label: 'Live Map', path: '/', icon: <GpsPinIcon className="h-5 w-5" /> },
+      { id: 'home', label: 'Feed', path: '/home', icon: <HomeIcon className="h-5 w-5" /> },
+      { id: 'offers', label: 'Offers', path: '/offers', icon: <FlowWorkspaceIcon className="h-5 w-5" /> },
       { id: 'activity', label: 'Activity', path: '/activity', icon: <ActivityIcon className="h-5 w-5" /> },
       { id: 'settings', label: 'Settings', path: '/settings', icon: <SettingsIcon className="h-5 w-5" /> },
     ];
@@ -80,35 +93,36 @@ export function AppShell({ children }: { children: ReactNode }) {
   const mobileNavItems = useMemo<NavItem[]>(() => {
     if (user.role === 'admin') {
       return [
-        { id: 'overview', label: 'Overview', path: '/admin', icon: <HomeIcon className="h-5 w-5" /> },
-        {
-          id: 'dispatch',
-          label: 'Dispatch',
-          path: '/admin?section=dispatch',
-          icon: <FlowWorkspaceIcon className="h-5 w-5" />,
-        },
-        { id: 'map', label: 'Map', path: '/map', icon: <GpsPinIcon className="h-5 w-5" /> },
+        { id: 'overview', label: 'Admin', path: '/admin', icon: <HomeIcon className="h-5 w-5" /> },
+        { id: 'map', label: 'Map', path: '/', icon: <GpsPinIcon className="h-5 w-5" /> },
+        { id: 'offers', label: 'Offers', path: '/offers', icon: <FlowWorkspaceIcon className="h-5 w-5" /> },
         { id: 'settings', label: 'Settings', path: '/settings', icon: <SettingsIcon className="h-5 w-5" /> },
       ];
     }
 
     return [
-      { id: 'user-home', label: 'Home', path: '/user', icon: <HomeIcon className="h-5 w-5" /> },
-      { id: 'map', label: 'Live Map', path: '/map', icon: <GpsPinIcon className="h-5 w-5" /> },
-      { id: 'activity', label: 'Activity', path: '/activity', icon: <ActivityIcon className="h-5 w-5" /> },
+      { id: 'map', label: 'Map', path: '/', icon: <GpsPinIcon className="h-5 w-5" /> },
+      { id: 'home', label: 'Feed', path: '/home', icon: <HomeIcon className="h-5 w-5" /> },
+      { id: 'offers', label: 'Offers', path: '/offers', icon: <FlowWorkspaceIcon className="h-5 w-5" /> },
       { id: 'settings', label: 'Settings', path: '/settings', icon: <SettingsIcon className="h-5 w-5" /> },
     ];
   }, [user.role]);
 
-  const isFullBleedRoute =
-    !isAuthenticated ||
+  const isMapRoute =
     location.pathname === '/' ||
+    location.pathname === '/map' ||
+    location.pathname === '/routes' ||
+    location.pathname === '/freeflow';
+
+  const isCameraOrLoginRoute =
     location.pathname === '/login' ||
     location.pathname === '/report' ||
-    location.pathname === '/freeflow/report' ||
-    location.pathname === '/map' ||
-    location.pathname === '/freeflow' ||
-    location.pathname === '/routes';
+    location.pathname === '/freeflow/report';
+
+  const hideMobileDock =
+    isCameraOrLoginRoute ||
+    location.pathname.startsWith('/admin') ||
+    location.pathname.startsWith('/freeflow/admin');
 
   const activeIndex = Math.max(
     0,
@@ -120,7 +134,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const handleLogout = async () => {
     setAvatarOpen(false);
     await signOut();
-    navigate('/', { replace: true });
+    navigate('/login', { replace: true });
   };
 
   const configBanner = showSupabaseBanner ? (
@@ -140,18 +154,72 @@ export function AppShell({ children }: { children: ReactNode }) {
     </div>
   ) : null;
 
-  if (isFullBleedRoute) {
+  const mobileDock = !hideMobileDock ? (
+    <nav
+      aria-label="Mobile Navigation"
+      className="fixed bottom-3 left-3 right-3 z-40 mx-auto flex max-w-md items-center justify-between rounded-full px-2 py-1.5 glass-surface-elevated lg:hidden"
+      style={{ marginBottom: 'env(safe-area-inset-bottom)' }}
+    >
+      {mobileNavItems.slice(0, 2).map((item) => {
+        const active = isNavItemActive(item.path, location.pathname, location.search);
+        return (
+          <Link
+            key={item.id}
+            to={item.path}
+            className={`flex min-h-[44px] flex-1 flex-col items-center justify-center gap-0.5 rounded-full py-1 text-[11px] font-medium transition ${
+              active
+                ? 'bg-white/70 font-semibold text-sky-700 shadow-sm'
+                : 'text-secondary-ink'
+            }`}
+          >
+            {item.icon}
+            <span>{item.label}</span>
+          </Link>
+        );
+      })}
+
+      <button
+        type="button"
+        onClick={() => navigate('/report')}
+        aria-label="Snap live camera report"
+        className="spring-press mx-1 flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-lg shadow-sky-600/35"
+      >
+        <PlusIcon className="h-6 w-6" />
+      </button>
+
+      {mobileNavItems.slice(2).map((item) => {
+        const active = isNavItemActive(item.path, location.pathname, location.search);
+        return (
+          <Link
+            key={item.id}
+            to={item.path}
+            className={`flex min-h-[44px] flex-1 flex-col items-center justify-center gap-0.5 rounded-full py-1 text-[11px] font-medium transition ${
+              active
+                ? 'bg-white/70 font-semibold text-sky-700 shadow-sm'
+                : 'text-secondary-ink'
+            }`}
+          >
+            {item.icon}
+            <span>{item.label}</span>
+          </Link>
+        );
+      })}
+    </nav>
+  ) : null;
+
+  if (isCameraOrLoginRoute || isMapRoute) {
     return (
       <>
         <div className="ambient-mesh" />
         {configBanner}
         {children}
+        {mobileDock}
         <ToastViewport />
       </>
     );
   }
 
-  const brandHomePath = user.role === 'admin' ? '/admin' : '/user';
+  const brandHomePath = user.role === 'admin' ? '/admin' : '/';
 
   return (
     <div className="relative min-h-screen w-full">
@@ -210,7 +278,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
         </div>
 
-        {/* User / Admin Avatar Footer + Logout Action */}
+        {/* User / Admin Avatar Footer + Sign In / Logout Action */}
         <div className="relative space-y-2">
           {avatarOpen ? (
             <div className="glass-surface-elevated absolute bottom-24 left-0 right-0 rounded-2xl p-2 shadow-xl">
@@ -234,13 +302,15 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 Switch Account / Role
               </button>
-              <button
-                type="button"
-                onClick={() => void handleLogout()}
-                className="block w-full rounded-xl px-3 py-2 text-left text-xs font-semibold text-rose-700 hover:bg-rose-500/10"
-              >
-                Logout
-              </button>
+              {isAuthenticated ? (
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  className="block w-full rounded-xl px-3 py-2 text-left text-xs font-semibold text-rose-700 hover:bg-rose-500/10"
+                >
+                  Logout
+                </button>
+              ) : null}
             </div>
           ) : null}
 
@@ -256,16 +326,22 @@ export function AppShell({ children }: { children: ReactNode }) {
               <div className="min-w-0 flex-1">
                 <p className="text-primary-ink truncate text-xs font-semibold">{user.name}</p>
                 <p className="text-secondary-ink truncate text-[11px]">
-                  {user.role === 'admin' ? 'Administrator' : 'Citizen User'}
+                  {user.role === 'admin'
+                    ? 'Administrator'
+                    : isAuthenticated
+                      ? 'Citizen User'
+                      : 'Guest Citizen'}
                 </p>
               </div>
             </button>
 
             <button
               type="button"
-              onClick={() => void handleLogout()}
-              title="Logout"
-              aria-label="Logout"
+              onClick={() =>
+                isAuthenticated ? void handleLogout() : navigate('/login')
+              }
+              title={isAuthenticated ? 'Logout' : 'Sign in'}
+              aria-label={isAuthenticated ? 'Logout' : 'Sign in'}
               className="glass-control spring-press flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-rose-700 hover:bg-rose-500/10"
             >
               <LogoutIcon className="h-4 w-4" />
@@ -280,63 +356,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {children}
       </main>
 
-      {/* Mobile Floating Glass Bottom Dock (hidden on /admin and /report) */}
-      {!location.pathname.startsWith('/admin') &&
-      !location.pathname.startsWith('/report') &&
-      !location.pathname.startsWith('/freeflow/admin') &&
-      !location.pathname.startsWith('/freeflow/report') ? (
-        <nav
-          aria-label="Mobile Navigation"
-          className="fixed bottom-3 left-3 right-3 z-40 mx-auto flex max-w-md items-center justify-between rounded-full px-2.5 py-2 glass-surface-elevated lg:hidden"
-          style={{ marginBottom: 'env(safe-area-inset-bottom)' }}
-        >
-          {mobileNavItems.slice(0, 2).map((item) => {
-            const active = isNavItemActive(item.path, location.pathname, location.search);
-            return (
-              <Link
-                key={item.id}
-                to={item.path}
-                className={`flex flex-1 flex-col items-center gap-0.5 rounded-full py-1.5 text-[11px] font-medium transition ${
-                  active
-                    ? 'bg-white/65 text-sky-700 font-semibold shadow-sm'
-                    : 'text-secondary-ink'
-                }`}
-              >
-                {item.icon}
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
-
-          <button
-            type="button"
-            onClick={() => navigate('/report')}
-            aria-label="Report live with camera"
-            className="spring-press mx-1 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-lg shadow-sky-600/35"
-          >
-            <PlusIcon className="h-6 w-6" />
-          </button>
-
-          {mobileNavItems.slice(2).map((item) => {
-            const active = isNavItemActive(item.path, location.pathname, location.search);
-            return (
-              <Link
-                key={item.id}
-                to={item.path}
-                className={`flex flex-1 flex-col items-center gap-0.5 rounded-full py-1.5 text-[11px] font-medium transition ${
-                  active
-                    ? 'bg-white/65 text-sky-700 font-semibold shadow-sm'
-                    : 'text-secondary-ink'
-                }`}
-              >
-                {item.icon}
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
-      ) : null}
-
+      {mobileDock}
       <ToastViewport />
     </div>
   );

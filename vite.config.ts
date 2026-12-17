@@ -6,20 +6,31 @@ import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
   plugins: [
-    react(),
+    react({
+      babel: {
+        browserslistConfigFile: false,
+        targets: {
+          chrome: "87",
+          edge: "88",
+          firefox: "78",
+          safari: "14",
+        },
+      },
+    }),
     tailwindcss(),
     VitePWA({
       registerType: "autoUpdate",
       includeAssets: ["icons/icon-192.png", "icons/icon-512.png"],
       manifest: {
-        name: "CivicPulse — FreeFlow",
-        short_name: "CivicPulse",
+        name: "FreeFlow — CivicPulse",
+        short_name: "FreeFlow",
         description:
-          "Live camera civic road-blockage reporting & smart municipal routing",
+          "Live road alerts, camera reporting & smart blockage-free routing",
         start_url: "/",
         display: "standalone",
+        orientation: "portrait",
         theme_color: "#0f766e",
-        background_color: "#ffffff",
+        background_color: "#eaf3ff",
         icons: [
           {
             src: "/icons/icon-192.png",
@@ -49,6 +60,18 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    target: "es2020",
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          "vendor-react": ["react", "react-dom", "react-router"],
+          "vendor-supabase": ["@supabase/supabase-js"],
+          "vendor-maps": ["leaflet", "react-leaflet"],
+        },
+      },
+    },
+  },
   css: {
     postcss: {},
   },

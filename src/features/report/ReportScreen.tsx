@@ -82,7 +82,7 @@ export function ReportScreen() {
           <div className="mt-7 flex flex-col gap-2.5">
             <button
               type="button"
-              onClick={() => navigate('/map')}
+              onClick={() => navigate('/')}
               className="spring-press w-full rounded-full bg-sky-600 py-3.5 text-sm font-semibold text-white shadow-lg shadow-sky-600/25"
             >
               Back to map
@@ -114,8 +114,8 @@ export function ReportScreen() {
       >
         <button
           type="button"
-          onClick={() => navigate(-1)}
-          className="glass-surface-elevated pointer-events-auto spring-press rounded-full px-4 py-2 text-xs font-semibold text-slate-900"
+          onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))}
+          className="glass-surface-elevated pointer-events-auto spring-press min-h-[44px] rounded-full px-4 py-2 text-xs font-semibold text-slate-900"
         >
           ← Back
         </button>

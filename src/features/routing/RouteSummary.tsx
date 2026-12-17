@@ -54,8 +54,7 @@ export function RouteSummary({
   return (
     <section
       aria-label="Route summary"
-      className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-xl px-3 pb-3"
-      style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+      className="w-full"
     >
       <div className="glass-surface-elevated rounded-[30px] p-4 shadow-2xl">
         <div className="flex items-start justify-between gap-3">

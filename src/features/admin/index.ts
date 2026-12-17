@@ -1,5 +1,9 @@
+import { lazy } from 'react';
 import { registerFeature } from '@core/registry';
-import { Dashboard } from './Dashboard';
+
+const LazyDashboard = lazy(() =>
+  import('./Dashboard').then((m) => ({ default: m.Dashboard })),
+);
 
 export function registerAdminFeature() {
   registerFeature({
@@ -8,11 +12,10 @@ export function registerAdminFeature() {
     icon: '🏛️',
     order: 70,
     route: '/admin',
-    Panel: Dashboard,
+    Panel: LazyDashboard,
   });
 }
 
-export { Dashboard };
 export { ClusterMap } from './ClusterMap';
 export { ReportTable } from './ReportTable';
 export { AssignDropdown } from './AssignDropdown';

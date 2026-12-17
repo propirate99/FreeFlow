@@ -10,7 +10,7 @@ import { formatRelativeAge } from '../admin/ReportTable';
 
 export function HomeDashboard() {
   const navigate = useNavigate();
-  const { user, signOut, setCommandOpen } = useApp();
+  const { user, isAuthenticated, signOut, setCommandOpen } = useApp();
   const { reports, loading } = useAdminReports();
   const [wallet, setWallet] = useState(getCitizenWallet);
 
@@ -22,7 +22,7 @@ export function HomeDashboard() {
 
   const handleLogout = async () => {
     await signOut();
-    navigate('/', { replace: true });
+    navigate('/login', { replace: true });
   };
 
   const stats = useMemo(() => {
@@ -90,11 +90,11 @@ export function HomeDashboard() {
 
           <button
             type="button"
-            onClick={() => void handleLogout()}
+            onClick={() => (isAuthenticated ? void handleLogout() : navigate('/login'))}
             className="glass-control spring-press flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold text-rose-700 hover:bg-rose-500/10"
           >
             <LogoutIcon className="h-4 w-4" />
-            <span>Logout</span>
+            <span>{isAuthenticated ? 'Logout' : 'Sign In'}</span>
           </button>
         </div>
       </header>

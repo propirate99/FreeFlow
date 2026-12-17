@@ -3,10 +3,19 @@ import L from 'leaflet';
 import { Marker } from 'react-leaflet';
 import { useNavigate, useSearchParams } from 'react-router';
 import { CameraIcon, LogoutIcon } from '../../components/Icons';
-import { ROUTE_COLORS } from '../../config/categories';
+import { InstallAppBanner } from '../../components/InstallAppBanner';
+import { NotificationCenterSheet } from '../../components/NotificationCenterSheet';
+import { getCategoryMeta, ROUTE_COLORS } from '../../config/categories';
 import { useApp } from '../../core/AppContext';
+import { eventBus } from '../../core/eventBus';
 import { haversineDistanceMeters } from '../../core/geo';
+import {
+  addAppNotification,
+  getNotifications,
+  subscribeNotifications,
+} from '../../core/notificationsStore';
 import { getRegisteredMapLayers } from '../../core/registry';
+import { getCitizenWallet, subscribeCitizenWallet } from '../../core/rewardsStore';
 import type {
   LatLng,
   NominatimPlace,
@@ -18,11 +27,11 @@ import { DEMO_FALLBACK_CENTER, MapView } from '../../ui/MapView';
 import {
   AlertBanner,
   type NearbyAlert,
+  pushSystemNotificationBar,
   requestNotificationBarPermission,
   useLocationSharing,
   useNearbyAlerts,
 } from '../alerts';
-import { ShopOfferBanner, useNearestShopOffer } from '../shops';
 import { DestinationSearch } from '../routing/DestinationSearch';
 import {
   buildCachedDemoRoutes,
@@ -31,9 +40,12 @@ import {
 import { RouteLayer } from '../routing/RouteLayer';
 import { scoreRoutes } from '../routing/routeScorer';
 import { RouteSummary } from '../routing/RouteSummary';
+import { ShopOfferBanner } from '../shops/ShopOfferBanner';
+import { useNearestShopOffer } from '../shops/useNearestShopOffer';
 import { LiveReportsLayer, ReportBottomSheet } from './LiveReportsLayer';
 import { useRealtimeReports } from './useRealtimeReports';
 
+type MapPinFilter = 'all' | 'blockage' | 'cleanliness';
 const NEARBY_ALERT_METERS = 1000;
 
 function createUserLocationIcon(): L.DivIcon {
@@ -47,7 +59,7 @@ function createUserLocationIcon(): L.DivIcon {
       border-radius:9999px;
       background:${ROUTE_COLORS.userLocation};
       border:3px solid ${ROUTE_COLORS.pinBorder};
-      box-shadow:0 0 0 6px rgba(2, 132, 199, 0.25);
+      box-shadow:0 0 0 6px rgba(2, 132, 199, 0.28);
     "></div>`,
   });
 }
@@ -55,63 +67,55 @@ function createUserLocationIcon(): L.DivIcon {
 export function LiveMapScreen() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { user, signOut, pushToast } = useApp();
+  const { isAuthenticated, signOut, pushToast } = useApp();
 
+  const sharedGeo = useLocationSharing(true);
   const [userLocation, setUserLocation] = useState<LatLng>(DEMO_FALLBACK_CENTER);
-  const [gpsNotice, setGpsNotice] = useState<string | null>(null);
   const [shouldRecenter, setShouldRecenter] = useState(false);
+  const [hasCenteredOnce, setHasCenteredOnce] = useState(false);
 
+  const [pinFilter, setPinFilter] = useState<MapPinFilter>('all');
+  const [showOffers, setShowOffers] = useState(true);
   const [selectedReport, setSelectedReport] = useState<Report | null>(null);
   const [destination, setDestination] = useState<NominatimPlace | null>(null);
   const [rawRoutes, setRawRoutes] = useState<RouteOption[]>([]);
   const [mode, setMode] = useState<RoutingMode>('normal');
   const [nearbyAlert, setNearbyAlert] = useState<NearbyAlert | null>(null);
+
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState<number>(
+    () => getNotifications().filter((n) => !n.read).length,
+  );
+  const [points, setPoints] = useState<number>(() => getCitizenWallet().points);
   const [notifPerm, setNotifPerm] = useState<NotificationPermission>(() =>
     typeof Notification !== 'undefined' ? Notification.permission : 'default',
   );
 
   const userLocationRef = useRef<LatLng>(userLocation);
   userLocationRef.current = userLocation;
-
   const lastGoodRoutesRef = useRef<RouteOption[]>([]);
-  const sharedLoc = useLocationSharing(true);
-  const nearestShop = useNearestShopOffer(userLocation);
 
   useEffect(() => {
-    if (sharedLoc.position) {
-      setUserLocation(sharedLoc.position);
-      setGpsNotice(null);
-    }
-  }, [sharedLoc.position]);
-
-  const { alerts: headingAlerts, dismissAlert: dismissHeadingAlert } = useNearbyAlerts(
-    sharedLoc.position ?? userLocation,
-    sharedLoc.heading,
-  );
-
-  // Initial browser geolocation with fallback to DEMO_FALLBACK_CENTER
-  useEffect(() => {
-    if (!('geolocation' in navigator)) {
-      setGpsNotice('GPS unavailable — showing demo area');
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const nextPos: LatLng = {
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        };
-        setUserLocation(nextPos);
+    if (sharedGeo.position) {
+      setUserLocation(sharedGeo.position);
+      if (!hasCenteredOnce) {
+        setHasCenteredOnce(true);
         setShouldRecenter(true);
-        setGpsNotice(null);
-      },
-      () => {
-        setUserLocation(DEMO_FALLBACK_CENTER);
-        setGpsNotice('Location access denied — centered on demo zone');
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
-    );
+      }
+    }
+  }, [sharedGeo.position, hasCenteredOnce]);
+
+  useEffect(() => {
+    const unsubNotif = subscribeNotifications(() => {
+      setUnreadCount(getNotifications().filter((n) => !n.read).length);
+    });
+    const unsubWallet = subscribeCitizenWallet(() => {
+      setPoints(getCitizenWallet().points);
+    });
+    return () => {
+      unsubNotif();
+      unsubWallet();
+    };
   }, []);
 
   const handleNewRealtimeReport = useCallback((report: Report) => {
@@ -128,7 +132,48 @@ export function LiveMapScreen() {
     onReportInserted: handleNewRealtimeReport,
   });
 
-  // If URL includes ?report=<id>, select it once reports load
+  const { alerts: headingAlerts, dismissAlert: dismissHeadingAlert } = useNearbyAlerts(
+    sharedGeo.position ?? userLocation,
+    sharedGeo.heading,
+  );
+
+  const nearestOffer = useNearestShopOffer(userLocation);
+
+  // Sync incoming nearby alerts to Notification Center + OS Notification Bar
+  useEffect(() => {
+    headingAlerts.forEach((alert) => {
+      const meta = getCategoryMeta(alert.category);
+      const rounded = Math.max(10, Math.round(alert.distance / 10) * 10);
+      addAppNotification({
+        id: `alert-${alert.id}`,
+        kind: 'alert',
+        title: `${meta.emoji} ${meta.label} (${rounded} m away)`,
+        body: alert.ai_description ?? 'Live road hazard detected near your route.',
+        lat: alert.lat,
+        lng: alert.lng,
+      });
+      void pushSystemNotificationBar({
+        title: `${meta.emoji} ${meta.label} ahead`,
+        body: `~${rounded} m from you — open FreeFlow to reroute.`,
+        tag: `report-${alert.id}`,
+      });
+    });
+  }, [headingAlerts]);
+
+  // Sync nearest local shop offer into Notification Center
+  useEffect(() => {
+    if (!nearestOffer) return;
+    const headline = nearestOffer.offer_title ?? nearestOffer.offer;
+    const promo = nearestOffer.promo_code ?? 'FLOW15';
+    addAppNotification({
+      id: `offer-${nearestOffer.id}`,
+      kind: 'offer',
+      title: `🏷️ ${nearestOffer.name} • Nearby Offer`,
+      body: `${headline} (Code: ${promo})`,
+      promoCode: promo,
+    });
+  }, [nearestOffer]);
+
   useEffect(() => {
     const paramId = searchParams.get('report');
     if (!paramId) return;
@@ -138,39 +183,50 @@ export function LiveMapScreen() {
     }
   }, [reports, searchParams]);
 
-  // If the currently inspected report gets resolved in real time, close its sheet
   useEffect(() => {
     if (selectedReport && !reports.some((r) => r.id === selectedReport.id)) {
       setSelectedReport(null);
     }
   }, [reports, selectedReport]);
 
-  const loadRoutesForDestination = useCallback(
-    async (place: NominatimPlace) => {
+  const loadRoutesForCoords = useCallback(
+    async (destCoords: LatLng) => {
       setShouldRecenter(false);
       try {
-        const fetched = await fetchOsrmRoutes(userLocation, {
-          lat: place.lat,
-          lng: place.lng,
-        });
+        const fetched = await fetchOsrmRoutes(userLocation, destCoords);
         setRawRoutes(fetched);
         lastGoodRoutesRef.current = fetched;
       } catch {
         if (lastGoodRoutesRef.current.length > 0) {
           setRawRoutes(lastGoodRoutesRef.current);
-          pushToast('OSRM routing unavailable — kept last route', 'error');
+          pushToast('Routing server busy — kept your previous route', 'error');
         } else {
-          const fallback = buildCachedDemoRoutes(userLocation, {
-            lat: place.lat,
-            lng: place.lng,
-          });
+          const fallback = buildCachedDemoRoutes(userLocation, destCoords);
           setRawRoutes(fallback);
-          pushToast('OSRM unreachable — loaded cached demo route', 'error');
+          pushToast('Offline routing fallback active', 'error');
         }
       }
     },
     [userLocation, pushToast],
   );
+
+  // Listen for reroute triggers from event bus
+  useEffect(() => {
+    return eventBus.on('route:started', (payload) => {
+      setDestination({
+        place_id: Date.now(),
+        display_name: payload.label ?? 'Safe Bypass Route',
+        lat: payload.dest.lat,
+        lng: payload.dest.lng,
+      });
+      void loadRoutesForCoords(payload.dest);
+    });
+  }, [loadRoutesForCoords]);
+
+  const visibleReports = useMemo(() => {
+    if (pinFilter === 'all') return reports;
+    return reports.filter((r) => r.type === pinFilter);
+  }, [reports, pinFilter]);
 
   const scoredRoutes = useMemo(() => {
     if (rawRoutes.length === 0) return [];
@@ -192,7 +248,7 @@ export function LiveMapScreen() {
   const handleSelectDestination = (place: NominatimPlace) => {
     setDestination(place);
     setSelectedReport(null);
-    void loadRoutesForDestination(place);
+    void loadRoutesForCoords({ lat: place.lat, lng: place.lng });
   };
 
   const handleClearRoute = () => {
@@ -203,13 +259,31 @@ export function LiveMapScreen() {
   const handleReroute = () => {
     setNearbyAlert(null);
     if (destination) {
-      void loadRoutesForDestination(destination);
+      void loadRoutesForCoords({ lat: destination.lat, lng: destination.lng });
     }
+  };
+
+  const handleRecenter = () => {
+    const target = sharedGeo.position ?? DEMO_FALLBACK_CENTER;
+    setUserLocation(target);
+    setShouldRecenter(false);
+    window.setTimeout(() => setShouldRecenter(true), 20);
+  };
+
+  const handleEnableNotifications = () => {
+    void requestNotificationBarPermission().then((perm) => {
+      setNotifPerm(perm);
+      pushToast(
+        perm === 'granted'
+          ? 'OS notification bar alerts enabled'
+          : 'Notification permission not granted',
+        perm === 'granted' ? 'success' : 'info',
+      );
+    });
   };
 
   return (
     <div className="relative h-[100dvh] w-full overflow-hidden">
-      {/* Full-Screen Live Map */}
       <MapView
         center={userLocation}
         zoom={14}
@@ -225,11 +299,13 @@ export function LiveMapScreen() {
         <RouteLayer
           routes={scoredRoutes}
           origin={userLocation}
-          destination={destination ? { lat: destination.lat, lng: destination.lng } : null}
+          destination={
+            destination ? { lat: destination.lat, lng: destination.lng } : null
+          }
         />
 
         <LiveReportsLayer
-          reports={reports}
+          reports={visibleReports}
           blockingReportIds={blockingReportIds}
           selectedReport={selectedReport}
           onSelectReport={(report) => setSelectedReport(report)}
@@ -237,65 +313,110 @@ export function LiveMapScreen() {
         />
 
         {getRegisteredMapLayers().map((Layer, idx) => (
-          <Layer key={idx} reports={reports} userLocation={userLocation} />
+          <Layer key={idx} reports={visibleReports} userLocation={userLocation} />
         ))}
       </MapView>
 
-      {/* Top Overlay: Navigation Pill + Destination Search + 1km Alert Toast */}
+      {/* Top Mobile & Desktop Liquid Glass Overlay */}
       <header
-        className="pointer-events-none absolute inset-x-0 top-0 z-30 mx-auto max-w-xl px-3 pt-3"
-        style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
+        className="pointer-events-none absolute inset-x-0 top-0 z-30 mx-auto max-w-xl px-3 pt-2.5"
+        style={{ paddingTop: 'max(0.65rem, env(safe-area-inset-top))' }}
       >
-        <div className="pointer-events-auto mb-2 flex items-center justify-between gap-2">
+        {/* Mobile Status Row: FreeFlow Live + Points + Admin + Bell */}
+        <div className="pointer-events-auto mb-2 flex items-center justify-between gap-2 lg:hidden">
+          <div className="glass-surface-elevated flex h-10 items-center gap-2 rounded-full px-3.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+            <span className="text-primary-ink text-xs font-bold">
+              FreeFlow Live
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => navigate('/home')}
+              className="glass-surface-elevated spring-press flex h-10 items-center gap-1 rounded-full px-3 text-xs font-bold text-amber-800"
+            >
+              <span>🪙</span>
+              <span>{points}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate('/admin')}
+              className="glass-surface-elevated spring-press flex h-10 items-center rounded-full px-3 text-xs font-semibold text-slate-800"
+            >
+              Admin
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setNotifOpen(true)}
+              aria-label="Open notifications"
+              className="glass-surface-elevated spring-press relative flex h-10 w-10 items-center justify-center rounded-full text-sm"
+            >
+              <span>🔔</span>
+              {unreadCount > 0 ? (
+                <span className="absolute right-1 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
+                  {unreadCount}
+                </span>
+              ) : null}
+            </button>
+          </div>
+        </div>
+
+        {/* Desktop Compact Nav Bar */}
+        <div className="pointer-events-auto mb-2 hidden items-center justify-between gap-2 lg:flex">
           <div className="glass-surface-elevated flex items-center gap-1 rounded-full p-1">
             <button
               type="button"
-              onClick={() => navigate(user.role === 'admin' ? '/admin' : '/user')}
+              onClick={() => navigate('/home')}
               className="rounded-full px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
             >
-              {user.role === 'admin' ? 'Admin' : 'Home'}
+              Feed ({points} pts)
             </button>
-            {user.role === 'admin' ? (
-              <button
-                type="button"
-                onClick={() => navigate('/admin?section=dispatch')}
-                className="rounded-full px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
-              >
-                Dispatch
-              </button>
-            ) : null}
             <button
               type="button"
-              onClick={() => {
-                void signOut().then(() => navigate('/', { replace: true }));
-              }}
-              aria-label="Logout"
+              onClick={() => navigate('/offers')}
+              className="rounded-full px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
+            >
+              Offers
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/admin')}
+              className="rounded-full px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
+            >
+              Admin
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                isAuthenticated
+                  ? void signOut().then(() => navigate('/login', { replace: true }))
+                  : navigate('/login')
+              }
               className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-500/15"
             >
               <LogoutIcon className="h-3.5 w-3.5" />
-              <span>Logout</span>
+              <span>{isAuthenticated ? 'Logout' : 'Login'}</span>
             </button>
           </div>
 
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => {
-                void requestNotificationBarPermission().then((perm) => {
-                  setNotifPerm(perm);
-                  pushToast(
-                    perm === 'granted'
-                      ? 'OS notification bar alerts enabled'
-                      : 'Notification permission not granted',
-                    perm === 'granted' ? 'success' : 'info',
-                  );
-                });
-              }}
-              className={`glass-surface-elevated rounded-full px-3 py-2 text-[11px] font-semibold transition ${
-                notifPerm === 'granted' ? 'text-emerald-800' : 'text-slate-800'
-              }`}
+              onClick={() => setNotifOpen(true)}
+              aria-label="Open notifications"
+              className="glass-surface-elevated spring-press relative flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-slate-800"
             >
-              {notifPerm === 'granted' ? '🔔 Alerts ON' : '🔔 Enable Alerts'}
+              <span>🔔</span>
+              <span>Alerts</span>
+              {unreadCount > 0 ? (
+                <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {unreadCount}
+                </span>
+              ) : null}
             </button>
 
             <button
@@ -309,6 +430,7 @@ export function LiveMapScreen() {
           </div>
         </div>
 
+        {/* Destination Search Input */}
         <div className="pointer-events-auto">
           <DestinationSearch
             selectedDestination={destination}
@@ -317,13 +439,54 @@ export function LiveMapScreen() {
           />
         </div>
 
-        {gpsNotice || reportsError ? (
-          <div className="glass-surface-elevated pointer-events-auto mt-2 rounded-2xl px-3.5 py-2 text-xs font-medium text-slate-800">
-            {reportsError ?? gpsNotice}
-          </div>
-        ) : null}
+        {/* Horizontal Filter Pills */}
+        <div className="pointer-events-auto mt-2 flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+          {(
+            [
+              { id: 'all', label: `All (${reports.length})` },
+              { id: 'blockage', label: '🚧 Blockages' },
+              { id: 'cleanliness', label: '🧹 Cleanliness' },
+            ] as const
+          ).map((chip) => {
+            const active = pinFilter === chip.id;
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => setPinFilter(chip.id)}
+                className={`spring-press min-h-[36px] shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-sm transition ${
+                  active
+                    ? 'bg-slate-900 text-white'
+                    : 'glass-surface-elevated text-primary-ink'
+                }`}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
 
-        <div className="pointer-events-auto">
+          <button
+            type="button"
+            onClick={() => setShowOffers((prev) => !prev)}
+            className={`spring-press min-h-[36px] shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-sm transition ${
+              showOffers
+                ? 'bg-amber-500 text-white'
+                : 'glass-surface-elevated text-primary-ink'
+            }`}
+          >
+            🏪 Offers
+          </button>
+        </div>
+
+        {/* Install Tip + Shop Offer + Notices + Stacked 1km Proximity Alerts */}
+        <div className="pointer-events-auto mt-1">
+          <InstallAppBanner />
+          {showOffers ? <ShopOfferBanner offer={nearestOffer} /> : null}
+          {sharedGeo.permissionDenied || reportsError ? (
+            <div className="glass-surface-elevated mt-2 rounded-2xl px-3.5 py-2 text-xs font-medium text-slate-800">
+              {reportsError ?? 'GPS permission blocked — centered on demo district.'}
+            </div>
+          ) : null}
           <AlertBanner
             alerts={headingAlerts}
             alert={
@@ -331,7 +494,7 @@ export function LiveMapScreen() {
                 ? null
                 : nearbyAlert
             }
-            userPosition={userLocation}
+            userPosition={sharedGeo.position ?? userLocation}
             hasActiveRoute={Boolean(destination)}
             onReroute={handleReroute}
             onDismiss={(id) => {
@@ -341,26 +504,80 @@ export function LiveMapScreen() {
               }
             }}
           />
-          <ShopOfferBanner offer={nearestShop} />
         </div>
       </header>
 
-      {/* Bottom Sheet: Pin Details takes priority over Route Summary on small screens */}
+      {/* Right-Edge Thumb Controls (44px+ Tap Targets) */}
+      <div className="pointer-events-auto absolute right-3 top-56 z-30 flex flex-col gap-2 lg:top-44">
+        <button
+          type="button"
+          onClick={handleRecenter}
+          aria-label="Center on GPS"
+          className="glass-surface-elevated spring-press flex h-11 w-11 items-center justify-center rounded-full text-base shadow-lg"
+        >
+          🎯
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMode((m) => (m === 'emergency' ? 'normal' : 'emergency'))}
+          aria-label="Toggle emergency routing mode"
+          className={`spring-press flex h-11 w-11 items-center justify-center rounded-full text-base shadow-lg transition ${
+            mode === 'emergency'
+              ? 'bg-rose-600 text-white'
+              : 'glass-surface-elevated text-slate-900'
+          }`}
+        >
+          🚨
+        </button>
+
+        {notifPerm !== 'granted' ? (
+          <button
+            type="button"
+            onClick={handleEnableNotifications}
+            aria-label="Enable OS notification alerts"
+            title="Enable OS notification bar alerts"
+            className="glass-surface-elevated spring-press flex h-11 w-11 items-center justify-center rounded-full text-base shadow-lg"
+          >
+            📲
+          </button>
+        ) : null}
+      </div>
+
+      {/* Dock-Safe Bottom Sheets (Positioned above the Floating Mobile Dock) */}
       {selectedReport ? (
-        <ReportBottomSheet
-          report={selectedReport}
-          onClose={() => setSelectedReport(null)}
-        />
+        <div className="pointer-events-auto fixed inset-x-0 bottom-[84px] z-40 mx-auto max-w-xl px-3 lg:bottom-4">
+          <ReportBottomSheet
+            report={selectedReport}
+            onClose={() => setSelectedReport(null)}
+          />
+        </div>
       ) : destination && scoredRoutes.length > 0 ? (
-        <RouteSummary
-          routes={scoredRoutes}
-          reports={reports}
-          mode={mode}
-          destinationName={destination.display_name.split(',')[0] ?? 'Destination'}
-          onToggleMode={(nextMode) => setMode(nextMode)}
-          onClearRoute={handleClearRoute}
-        />
+        <div className="pointer-events-auto fixed inset-x-0 bottom-[84px] z-30 mx-auto max-w-xl px-3 lg:bottom-4">
+          <RouteSummary
+            routes={scoredRoutes}
+            reports={reports}
+            mode={mode}
+            destinationName={destination.display_name.split(',')[0] ?? 'Destination'}
+            onToggleMode={(nextMode) => setMode(nextMode)}
+            onClearRoute={handleClearRoute}
+          />
+        </div>
       ) : null}
+
+      <NotificationCenterSheet
+        open={notifOpen}
+        onClose={() => setNotifOpen(false)}
+        onRerouteTo={(lat, lng, label) => {
+          setDestination({
+            place_id: Date.now(),
+            display_name: label,
+            lat,
+            lng,
+          });
+          void loadRoutesForCoords({ lat, lng });
+        }}
+      />
     </div>
   );
 }

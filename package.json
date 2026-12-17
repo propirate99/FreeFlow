@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "seed": "tsx scripts/seed.ts",
-    "simulate": "tsx scripts/simulate-reports.ts"
+    "simulate": "tsx scripts/simulate-reports.ts",
+    "reset": "tsx scripts/reset.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.47.10",
@@ -34,9 +35,11 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "dotenv": "^18.0.10",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vite": "^6.0.5",
+    "vite-plugin-pwa": "^2.0.0",
     "vitest": "^2.1.8"
   }
 }

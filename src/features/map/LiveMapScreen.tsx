@@ -6,6 +6,7 @@ import { CameraIcon, LogoutIcon } from '../../components/Icons';
 import { ROUTE_COLORS } from '../../config/categories';
 import { useApp } from '../../core/AppContext';
 import { haversineDistanceMeters } from '../../core/geo';
+import { getRegisteredMapLayers } from '../../core/registry';
 import type {
   LatLng,
   NominatimPlace,
@@ -14,7 +15,7 @@ import type {
   RoutingMode,
 } from '../../core/types';
 import { DEMO_FALLBACK_CENTER, MapView } from '../../ui/MapView';
-import { AlertBanner, type NearbyAlert } from '../alerts/AlertBanner';
+import { AlertBanner, type NearbyAlert, useLocationSharing, useNearbyAlerts } from '../alerts';
 import { SEED_SHOPS, ShopOfferCard } from '../ads/ShopOfferCard';
 import { DestinationSearch } from '../routing/DestinationSearch';
 import {
@@ -64,6 +65,19 @@ export function LiveMapScreen() {
   userLocationRef.current = userLocation;
 
   const lastGoodRoutesRef = useRef<RouteOption[]>([]);
+  const sharedLoc = useLocationSharing(true);
+
+  useEffect(() => {
+    if (sharedLoc.position) {
+      setUserLocation(sharedLoc.position);
+      setGpsNotice(null);
+    }
+  }, [sharedLoc.position]);
+
+  const { alerts: headingAlerts, dismissAlert: dismissHeadingAlert } = useNearbyAlerts(
+    sharedLoc.position ?? userLocation,
+    sharedLoc.heading,
+  );
 
   // Initial browser geolocation with fallback to DEMO_FALLBACK_CENTER
   useEffect(() => {
@@ -211,6 +225,10 @@ export function LiveMapScreen() {
           onSelectReport={(report) => setSelectedReport(report)}
           onCloseSheet={() => setSelectedReport(null)}
         />
+
+        {getRegisteredMapLayers().map((Layer, idx) => (
+          <Layer key={idx} reports={reports} userLocation={userLocation} />
+        ))}
       </MapView>
 
       {/* Top Overlay: Navigation Pill + Destination Search + 1km Alert Toast */}
@@ -275,10 +293,21 @@ export function LiveMapScreen() {
 
         <div className="pointer-events-auto">
           <AlertBanner
-            alert={nearbyAlert}
+            alerts={headingAlerts}
+            alert={
+              nearbyAlert && headingAlerts.some((a) => a.id === nearbyAlert.report.id)
+                ? null
+                : nearbyAlert
+            }
+            userPosition={userLocation}
             hasActiveRoute={Boolean(destination)}
             onReroute={handleReroute}
-            onDismiss={() => setNearbyAlert(null)}
+            onDismiss={(id) => {
+              if (id) dismissHeadingAlert(id);
+              if (!id || nearbyAlert?.report.id === id) {
+                setNearbyAlert(null);
+              }
+            }}
           />
         </div>
       </header>

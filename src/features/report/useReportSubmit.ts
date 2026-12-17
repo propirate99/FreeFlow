@@ -1,10 +1,12 @@
 import { useCallback, useState } from 'react';
+import { eventBus } from '../../core/eventBus';
 import type {
   CategoryId,
   GeoStatus,
   SubmitReportResult,
   SubmitState,
 } from '../../core/types';
+import { getClientId, sha256 } from './hash';
 import { submitReport, uploadImage } from './api';
 
 interface UseReportSubmitParams {
@@ -43,37 +45,46 @@ export function useReportSubmit({
       state !== 'uploading',
   );
 
-  const submit = useCallback(async () => {
+  const submit = useCallback(async (): Promise<boolean> => {
     if (!photoBlob || !confirmedPhoto) {
       setError('Capture and confirm a live photo first.');
-      return;
+      return false;
     }
     if (gpsStatus !== 'ready' || lat === null || lng === null || accuracy === null) {
       setError('Waiting for accurate GPS lock (under 100 m).');
-      return;
+      return false;
     }
     if (!selectedCategory) {
       setError('Select a category chip before submitting.');
-      return;
+      return false;
     }
 
     setState('uploading');
     setError(null);
 
     try {
-      const imageUrl = await uploadImage(photoBlob, userId);
+      const [imageUrl, imageHash] = await Promise.all([
+        uploadImage(photoBlob, userId),
+        sha256(photoBlob),
+      ]);
+      const clientId = getClientId();
       const saved = await submitReport({
         image_url: imageUrl,
         lat,
         lng,
         accuracy,
         category: selectedCategory,
+        image_hash: imageHash,
+        client_id: clientId,
       });
+      eventBus.emit('report:created', saved.report);
       setResult(saved);
       setState('done');
+      return true;
     } catch (err) {
       setState('error');
       setError(err instanceof Error ? err.message : 'Upload failed. Please retry.');
+      return false;
     }
   }, [
     photoBlob,

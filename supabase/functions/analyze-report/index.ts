@@ -20,6 +20,7 @@ Set is_real_scene=false if this is a photo of a screen, monitor, stock photo, or
 
 const GEMINI_TIMEOUT_MS = 8_000;
 const DEFAULT_GEMINI_MODEL = "gemini-2.0-flash";
+const RATE_LIMIT_MAX_PER_10_MIN = 5;
 
 const CANONICAL_TO_LEGACY_CATEGORY: Record<CanonicalCategory, ReportCategory> = {
   tree: "fallen_tree",
@@ -187,6 +188,9 @@ Deno.serve(async (req: Request) => {
     lng?: number;
     accuracy?: number;
     category?: string;
+    image_hash?: string;
+    client_id?: string;
+    mock_fake?: boolean;
     mimeType?: string;
   };
 
@@ -203,22 +207,84 @@ Deno.serve(async (req: Request) => {
     lng,
     accuracy,
     category,
+    image_hash,
+    client_id,
+    mock_fake,
     mimeType = "image/jpeg",
   } = body;
 
-  // Reject poor GPS fixes (> 100 m) when accuracy is supplied
+  // Hardening Rule 1: Reject weak GPS (> 100 m) when accuracy is supplied
   if (typeof accuracy === "number" && (!Number.isFinite(accuracy) || accuracy > 100)) {
     return jsonResponse(
-      { error: `GPS accuracy ${accuracy}m exceeds the 100m limit. Wait for a better lock.` },
+      { error: `GPS accuracy too low (${Math.round(accuracy)}m). Must be <= 100m.` },
       400,
     );
+  }
+
+  const isReportInsert =
+    typeof image_url === "string" &&
+    image_url.trim().length > 0 &&
+    typeof lat === "number" &&
+    typeof lng === "number";
+
+  let supabase: ReturnType<typeof createServiceClient> | null = null;
+
+  if (isReportInsert) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return jsonResponse({ error: "Invalid coordinates" }, 400);
+    }
+
+    supabase = createServiceClient();
+
+    // Hardening Rule 2: Reject duplicate photo SHA-256 hash when present
+    if (typeof image_hash === "string" && image_hash.trim().length > 0) {
+      const { data: dupRow } = await supabase
+        .from("reports")
+        .select("id")
+        .eq("image_hash", image_hash)
+        .maybeSingle();
+
+      if (dupRow) {
+        return jsonResponse(
+          { error: "Duplicate photo detected — this exact image was already reported." },
+          409,
+        );
+      }
+    }
+
+    // Hardening Rule 3: Rate limit to 5 reports per 10 minutes per client_id when present
+    if (typeof client_id === "string" && client_id.trim().length > 0) {
+      const tenMinsAgo = new Date(Date.now() - 10 * 60_000).toISOString();
+      const { count: recentCount } = await supabase
+        .from("reports")
+        .select("id", { count: "exact", head: true })
+        .eq("client_id", client_id)
+        .gte("created_at", tenMinsAgo);
+
+      if ((recentCount ?? 0) >= RATE_LIMIT_MAX_PER_10_MIN) {
+        return jsonResponse(
+          { error: "Rate limit reached: max 5 reports every 10 minutes." },
+          429,
+        );
+      }
+    }
   }
 
   const mockFlag = Deno.env.get("MOCK_AI") === "true";
   let result: MockAnalysisResult;
   let aiSource: "gemini" | "mock" = "gemini";
 
-  if (mockFlag) {
+  if (mock_fake === true) {
+    const fallback = getMockAnalysis(category);
+    result = {
+      ...fallback,
+      severity: 1,
+      is_real_scene: false,
+      description:
+        "Rejected: scene does not depict a real roadway obstruction or cleanliness hazard.",
+    };
+    aiSource = "mock";
+  } else if (mockFlag) {
     result = getMockAnalysis(category);
     aiSource = "mock";
   } else {
@@ -240,14 +306,34 @@ Deno.serve(async (req: Request) => {
     source: aiSource === "gemini" ? "gemini" : "fallback",
   };
 
-  // Persist into public.reports when called with Task 1 capture payload (image_url + lat + lng)
-  if (image_url && typeof lat === "number" && typeof lng === "number") {
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-      return jsonResponse({ error: "Invalid coordinates" }, 400);
+  if (isReportInsert && supabase && typeof lat === "number" && typeof lng === "number") {
+    const finalCanonicalCategory = normalizeCategory(category) ?? result.category;
+    const dept = departmentForCategory(finalCanonicalCategory);
+
+    // Hardening Rule 4: Store rejected row and return 422 if AI flags non-real scene
+    if (!result.is_real_scene) {
+      await supabase.from("reports").insert({
+        image_url,
+        geom: `SRID=4326;POINT(${lng} ${lat})`,
+        gps_accuracy: typeof accuracy === "number" ? accuracy : 20,
+        category: finalCanonicalCategory,
+        type: result.type,
+        severity: 1,
+        is_real: false,
+        ai_description: result.description,
+        department: dept,
+        ai_source: aiSource,
+        status: "rejected",
+        image_hash: image_hash ?? null,
+        client_id: client_id ?? null,
+      });
+
+      return jsonResponse(
+        { error: "AI verification failed: photo does not appear to be a real street scene." },
+        422,
+      );
     }
 
-    const finalCanonicalCategory = normalizeCategory(category) ?? result.category;
-    const supabase = createServiceClient();
     const { data: inserted, error: insertError } = await supabase
       .from("reports")
       .insert({
@@ -257,25 +343,33 @@ Deno.serve(async (req: Request) => {
         category: finalCanonicalCategory,
         type: result.type,
         severity: result.severity,
-        is_real: result.is_real_scene,
+        is_real: true,
         ai_description: result.description,
-        department: departmentForCategory(finalCanonicalCategory),
+        department: dept,
         ai_source: aiSource,
-        status: result.is_real_scene ? "open" : "rejected",
+        status: "open",
+        image_hash: image_hash ?? null,
+        client_id: client_id ?? null,
       })
       .select("*")
       .single();
 
     if (insertError) {
+      if (insertError.code === "23505") {
+        return jsonResponse({ error: "Duplicate photo hash rejected." }, 409);
+      }
       return jsonResponse({ error: insertError.message }, 500);
     }
 
-    return jsonResponse({
-      ...inserted,
-      report: { ...inserted, lat, lng },
-      ...legacyResult,
-      ai_source: aiSource,
-    });
+    return jsonResponse(
+      {
+        ...inserted,
+        report: { ...inserted, lat, lng },
+        ...legacyResult,
+        ai_source: aiSource,
+      },
+      201,
+    );
   }
 
   return jsonResponse({

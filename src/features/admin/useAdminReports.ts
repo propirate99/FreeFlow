@@ -107,6 +107,7 @@ export function useAdminReports() {
                   status: updated.status ?? item.status,
                   assigned_at: updated.assigned_at ?? item.assigned_at,
                   resolved_at: updated.resolved_at ?? item.resolved_at,
+                  after_image_url: updated.after_image_url ?? item.after_image_url,
                 };
               }),
             ),
@@ -201,6 +202,32 @@ export function useAdminReports() {
     [],
   );
 
+  const resolveOptimistic = useCallback(
+    (reportId: string, afterUrl: string | null): (() => void) => {
+      const resolvedAt = new Date().toISOString();
+      const snapshot = reportsRef.current;
+
+      setReports((prev) =>
+        prev.map((r) =>
+          r.id === reportId
+            ? {
+                ...r,
+                status: 'resolved',
+                resolved_at: resolvedAt,
+                after_image_url: afterUrl ?? r.after_image_url ?? null,
+              }
+            : r,
+        ),
+      );
+
+      return () => {
+        setReports(snapshot);
+        setError('Could not confirm resolution in database; changes reverted.');
+      };
+    },
+    [],
+  );
+
   return {
     reports,
     loading,
@@ -208,5 +235,6 @@ export function useAdminReports() {
     refresh: fetchReports,
     assignDepartment,
     updateStatus,
+    resolveOptimistic,
   };
 }

@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useApp } from '../core/AppContext';
+import { ToastViewport } from '../ui/Toast';
 import {
   ActivityIcon,
   FlowWorkspaceIcon,
@@ -38,7 +39,7 @@ function isNavItemActive(itemPath: string, pathname: string, search: string): bo
 export function AppShell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, isAuthenticated, signOut, toasts, dismissToast } = useApp();
+  const { user, isAuthenticated, signOut } = useApp();
   const [avatarOpen, setAvatarOpen] = useState(false);
 
   const desktopNavItems = useMemo<NavItem[]>(() => {
@@ -120,7 +121,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <>
         <div className="ambient-mesh" />
         {children}
-        <ToastStack toasts={toasts} onDismiss={dismissToast} />
+        <ToastViewport />
       </>
     );
   }
@@ -253,89 +254,61 @@ export function AppShell({ children }: { children: ReactNode }) {
         {children}
       </main>
 
-      {/* Mobile Floating Glass Bottom Dock */}
-      <nav
-        aria-label="Mobile Navigation"
-        className="fixed bottom-3 left-3 right-3 z-40 mx-auto flex max-w-md items-center justify-between rounded-full px-2.5 py-2 glass-surface-elevated lg:hidden"
-        style={{ marginBottom: 'env(safe-area-inset-bottom)' }}
-      >
-        {mobileNavItems.slice(0, 2).map((item) => {
-          const active = isNavItemActive(item.path, location.pathname, location.search);
-          return (
-            <Link
-              key={item.id}
-              to={item.path}
-              className={`flex flex-1 flex-col items-center gap-0.5 rounded-full py-1.5 text-[11px] font-medium transition ${
-                active
-                  ? 'bg-white/65 text-sky-700 font-semibold shadow-sm'
-                  : 'text-secondary-ink'
-              }`}
-            >
-              {item.icon}
-              <span>{item.label}</span>
-            </Link>
-          );
-        })}
-
-        <button
-          type="button"
-          onClick={() => navigate('/report')}
-          aria-label="Report live with camera"
-          className="spring-press mx-1 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-lg shadow-sky-600/35"
+      {/* Mobile Floating Glass Bottom Dock (hidden on /admin and /report) */}
+      {!location.pathname.startsWith('/admin') && !location.pathname.startsWith('/report') ? (
+        <nav
+          aria-label="Mobile Navigation"
+          className="fixed bottom-3 left-3 right-3 z-40 mx-auto flex max-w-md items-center justify-between rounded-full px-2.5 py-2 glass-surface-elevated lg:hidden"
+          style={{ marginBottom: 'env(safe-area-inset-bottom)' }}
         >
-          <PlusIcon className="h-6 w-6" />
-        </button>
+          {mobileNavItems.slice(0, 2).map((item) => {
+            const active = isNavItemActive(item.path, location.pathname, location.search);
+            return (
+              <Link
+                key={item.id}
+                to={item.path}
+                className={`flex flex-1 flex-col items-center gap-0.5 rounded-full py-1.5 text-[11px] font-medium transition ${
+                  active
+                    ? 'bg-white/65 text-sky-700 font-semibold shadow-sm'
+                    : 'text-secondary-ink'
+                }`}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
 
-        {mobileNavItems.slice(2).map((item) => {
-          const active = isNavItemActive(item.path, location.pathname, location.search);
-          return (
-            <Link
-              key={item.id}
-              to={item.path}
-              className={`flex flex-1 flex-col items-center gap-0.5 rounded-full py-1.5 text-[11px] font-medium transition ${
-                active
-                  ? 'bg-white/65 text-sky-700 font-semibold shadow-sm'
-                  : 'text-secondary-ink'
-              }`}
-            >
-              {item.icon}
-              <span>{item.label}</span>
-            </Link>
-          );
-        })}
-      </nav>
+          <button
+            type="button"
+            onClick={() => navigate('/report')}
+            aria-label="Report live with camera"
+            className="spring-press mx-1 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-lg shadow-sky-600/35"
+          >
+            <PlusIcon className="h-6 w-6" />
+          </button>
 
-      <ToastStack toasts={toasts} onDismiss={dismissToast} />
-    </div>
-  );
-}
+          {mobileNavItems.slice(2).map((item) => {
+            const active = isNavItemActive(item.path, location.pathname, location.search);
+            return (
+              <Link
+                key={item.id}
+                to={item.path}
+                className={`flex flex-1 flex-col items-center gap-0.5 rounded-full py-1.5 text-[11px] font-medium transition ${
+                  active
+                    ? 'bg-white/65 text-sky-700 font-semibold shadow-sm'
+                    : 'text-secondary-ink'
+                }`}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      ) : null}
 
-function ToastStack({
-  toasts,
-  onDismiss,
-}: {
-  toasts: { id: string; message: string; tone: 'info' | 'success' | 'error' }[];
-  onDismiss: (id: string) => void;
-}) {
-  if (toasts.length === 0) return null;
-  return (
-    <div className="fixed right-4 top-4 z-50 flex max-w-sm flex-col gap-2">
-      {toasts.map((toast) => (
-        <button
-          key={toast.id}
-          type="button"
-          onClick={() => onDismiss(toast.id)}
-          className={`glass-surface-elevated rounded-2xl px-4 py-3 text-left text-sm font-medium shadow-lg ${
-            toast.tone === 'error'
-              ? 'border-rose-300 text-rose-700'
-              : toast.tone === 'success'
-                ? 'border-emerald-300 text-emerald-800'
-                : 'text-primary-ink'
-          }`}
-        >
-          {toast.message}
-        </button>
-      ))}
+      <ToastViewport />
     </div>
   );
 }

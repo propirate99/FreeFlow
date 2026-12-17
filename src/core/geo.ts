@@ -144,3 +144,13 @@ export function angularDiffDegrees(a: number, b: number): number {
   const diff = Math.abs(a - b) % 360;
   return diff > 180 ? 360 - diff : diff;
 }
+
+export const computeBearingDegrees = bearingDegrees;
+
+export function isWithinHeadingCone(
+  userHeadingDeg: number,
+  targetBearingDeg: number,
+  toleranceDeg = 60,
+): boolean {
+  return angularDiffDegrees(userHeadingDeg, targetBearingDeg) <= toleranceDeg;
+}

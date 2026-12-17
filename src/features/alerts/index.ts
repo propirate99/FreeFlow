@@ -1,5 +1,6 @@
 import { registerFeature } from '@core/registry';
-import { AlertBanner, type NearbyAlert } from './AlertBanner';
+import { AlertBanner, type NearbyAlert, type NearbyAlertItem } from './AlertBanner';
+import { getOrCreateAnonymousUserId, useLocationSharing } from './useLocationSharing';
 import { useNearbyAlerts } from './useNearbyAlerts';
 
 export function registerAlertsFeature() {
@@ -8,8 +9,9 @@ export function registerAlertsFeature() {
     label: 'Alerts',
     icon: '🔔',
     order: 40,
+    routes: [],
   });
 }
 
-export { AlertBanner, useNearbyAlerts };
-export type { NearbyAlert };
+export { AlertBanner, getOrCreateAnonymousUserId, useLocationSharing, useNearbyAlerts };
+export type { NearbyAlert, NearbyAlertItem };

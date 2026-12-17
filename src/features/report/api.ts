@@ -66,6 +66,8 @@ export async function submitReport(
     const demoReport: Report = {
       id: `rep-${Date.now().toString(36)}`,
       image_url: input.image_url,
+      image_hash: input.image_hash ?? null,
+      client_id: input.client_id ?? null,
       lat: input.lat,
       lng: input.lng,
       gps_accuracy: input.accuracy,
@@ -85,7 +87,7 @@ export async function submitReport(
     return { report: demoReport, source: 'demo' };
   }
 
-  // 1. Try Member B's Edge Function 'analyze-report'
+  // 1. Try Member B's hardened Edge Function 'analyze-report'
   try {
     const { data, error } = await supabase.functions.invoke<EdgeAnalyzeResponse>(
       'analyze-report',
@@ -96,15 +98,35 @@ export async function submitReport(
           lng: input.lng,
           accuracy: input.accuracy,
           category: input.category,
+          image_hash: input.image_hash,
+          client_id: input.client_id,
         },
       },
     );
+
+    if (error) {
+      const status = (error as { context?: { status?: number } }).context?.status;
+      if (status === 409) {
+        throw new Error('This exact photo has already been submitted. Please take a new live photo.');
+      }
+      if (status === 429) {
+        throw new Error('You have sent 5 reports in the last 10 minutes. Please wait briefly before reporting again.');
+      }
+      if (status === 400) {
+        throw new Error('GPS signal accuracy must be within 100 m. Move outdoors and retry.');
+      }
+      if (status === 422) {
+        throw new Error('Photo could not be verified as a live street hazard. Please retake clearly.');
+      }
+    }
 
     if (!error && data) {
       const returned = data.report ?? data;
       const report: Report = {
         id: returned.id ?? `fn-${Date.now()}`,
         image_url: input.image_url,
+        image_hash: input.image_hash ?? returned.image_hash ?? null,
+        client_id: input.client_id ?? returned.client_id ?? null,
         lat: input.lat,
         lng: input.lng,
         gps_accuracy: input.accuracy,
@@ -122,8 +144,18 @@ export async function submitReport(
       };
       return { report, source: 'edge-function' };
     }
-  } catch {
-    // Fall through cleanly to direct insert so no citizen report is ever lost
+  } catch (err) {
+    // Re-throw explicit hardening rejections (409 / 429 / 400 / 422) instead of falling back
+    if (
+      err instanceof Error &&
+      (err.message.includes('already been submitted') ||
+        err.message.includes('5 reports') ||
+        err.message.includes('100 m') ||
+        err.message.includes('could not be verified'))
+    ) {
+      throw err;
+    }
+    // Network / 5xx unavailability falls through to direct insert so no citizen report is lost
   }
 
   // 2. Guaranteed Fallback: Direct insert into 'reports'
@@ -131,6 +163,8 @@ export async function submitReport(
     .from('reports')
     .insert({
       image_url: input.image_url,
+      image_hash: input.image_hash ?? null,
+      client_id: input.client_id ?? null,
       geom: `SRID=4326;POINT(${input.lng} ${input.lat})`,
       gps_accuracy: input.accuracy,
       category: input.category,

@@ -1,3 +1,7 @@
+import type { ComponentType, ReactNode } from 'react';
+import type { AppEvents } from './eventBus';
+import type { FeatureFlagKey } from '../config/features';
+
 export type UserRole = 'citizen' | 'officer' | 'shop';
 
 export type ReportCategory =
@@ -28,9 +32,9 @@ export type Department =
 
 export type ReportType = 'blockage' | 'cleanliness';
 
-export type ReportStatus = 'open' | 'assigned' | 'in_progress' | 'resolved';
+export type ReportStatus = 'open' | 'assigned' | 'in_progress' | 'resolved' | 'rejected';
 
-export type CivicReportStatus = ReportStatus | 'rejected';
+export type CivicReportStatus = ReportStatus;
 
 export interface LatLng {
   lat: number;
@@ -81,12 +85,16 @@ export interface CategoryItem {
 export type Report = {
   id: string;
   image_url: string;
+  after_image_url?: string | null;
+  image_hash?: string | null;
+  client_id?: string | null;
   lat: number;
   lng: number;
   gps_accuracy: number | null;
   category: CategoryId;
   type: ReportType;
   severity: number;
+  is_real?: boolean;
   ai_description: string | null;
   cluster_count: number;
   priority: number;
@@ -103,7 +111,9 @@ export type Report = {
 export type ReportRow = {
   id: string;
   user_id?: string | null;
+  client_id?: string | null;
   image_url: string;
+  after_image_url?: string | null;
   image_hash?: string | null;
   geom: string;
   gps_accuracy: number | null;
@@ -127,7 +137,9 @@ export type ReportRow = {
 export type ReportInsert = {
   id?: string;
   user_id?: string | null;
+  client_id?: string | null;
   image_url: string;
+  after_image_url?: string | null;
   image_hash?: string | null;
   geom: string;
   gps_accuracy?: number | null;
@@ -155,6 +167,7 @@ export type ReportUpdate = {
   severity?: number;
   priority?: number;
   ai_description?: string | null;
+  after_image_url?: string | null;
   resolution_image_url?: string | null;
 };
 
@@ -210,6 +223,42 @@ export type Database = {
         Returns: {
           user_id: string;
           heading_deg: number | null;
+          distance_m: number;
+        }[];
+      };
+      upsert_location: {
+        Args: {
+          p_user: string;
+          p_lat: number;
+          p_lng: number;
+          p_heading?: number | null;
+        };
+        Returns: undefined;
+      };
+      resolve_report: {
+        Args: {
+          p_id: string;
+          p_after_url?: string | null;
+        };
+        Returns: ReportRow;
+      };
+      reports_near: {
+        Args: {
+          p_lat: number;
+          p_lng: number;
+          p_radius_m?: number;
+        };
+        Returns: Report[];
+      };
+      users_near_point: {
+        Args: {
+          p_lat: number;
+          p_lng: number;
+          p_radius_m?: number;
+        };
+        Returns: {
+          user_id: string;
+          heading: number | null;
           distance_m: number;
         }[];
       };
@@ -311,6 +360,41 @@ export interface SubmitReportInput {
   lng: number;
   accuracy: number;
   category: CategoryId;
+  image_hash?: string;
+  client_id?: string;
+}
+
+export interface FeatureNavItem {
+  id: string;
+  label: string;
+  path: string;
+  icon: ReactNode;
+}
+
+export interface FeatureRouteDef {
+  path: string;
+  element: ReactNode;
+}
+
+export interface RegistryMapLayerProps {
+  reports: Report[];
+  userLocation: LatLng;
+}
+
+export type FeatureEventHandlers = {
+  [K in keyof AppEvents]?: (payload: AppEvents[K]) => void;
+};
+
+export interface Feature {
+  id: FeatureFlagKey | string;
+  label?: string;
+  icon?: string;
+  order?: number;
+  enabled?: boolean;
+  routes: FeatureRouteDef[];
+  navItem?: FeatureNavItem;
+  mapLayers?: ComponentType<RegistryMapLayerProps>[];
+  onEvent?: FeatureEventHandlers;
 }
 
 export interface SubmitReportResult {

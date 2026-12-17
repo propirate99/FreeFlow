@@ -1,81 +1,111 @@
-import { createClient } from "@supabase/supabase-js";
-import { getDepartmentForCategory } from "../config/categories";
-import { computePriorityScore } from "../config/priority";
-import type { ReportCategory, ReportType } from "../src/core/types";
+import 'dotenv/config';
+import { createClient } from '@supabase/supabase-js';
 
-interface DemoSeedItem {
-  lat: number;
-  lng: number;
-  category: ReportCategory;
-  type: ReportType;
-  severity: 1 | 2 | 3 | 4 | 5;
-  ai_description: string;
-  nearHospital?: boolean;
+export const DEMO_CENTER = {
+  lat: 12.9716,
+  lng: 77.5946,
+};
+
+const CATEGORIES = [
+  { id: 'tree', type: 'blockage', dept: 'Parks', desc: 'Fallen branch blocking outer lane.' },
+  { id: 'accident', type: 'blockage', dept: 'Traffic Police', desc: 'Two-wheeler & car collision near junction.' },
+  { id: 'construction', type: 'blockage', dept: 'Public Works', desc: 'Unmarked excavation trench narrowing roadway.' },
+  { id: 'event', type: 'blockage', dept: 'Police', desc: 'Street procession causing temporary bottleneck.' },
+  { id: 'drainage', type: 'cleanliness', dept: 'Civic Maintenance', desc: 'Storm drain overflowing across walkway.' },
+  { id: 'waste', type: 'cleanliness', dept: 'Sanitation', desc: 'Dumped bulk waste beside bus stop.' },
+  { id: 'damage', type: 'blockage', dept: 'Public Works', desc: 'Deep pothole hazard after overnight rain.' },
+] as const;
+
+function offsetMeters(lat: number, lng: number, northM: number, eastM: number) {
+  const dLat = northM / 111_320;
+  const dLng = eastM / (111_320 * Math.cos((lat * Math.PI) / 180));
+  return { lat: lat + dLat, lng: lng + dLng };
 }
 
-const SEED_REPORTS: DemoSeedItem[] = [
-  {
-    lat: 12.3125,
-    lng: 76.6488,
-    category: "fallen_tree",
-    type: "blockage",
-    severity: 4,
-    ai_description: "Fallen tree partially blocking K.R. Hospital access lane.",
-    nearHospital: true,
-  },
-  {
-    lat: 12.3052,
-    lng: 76.641,
-    category: "drainage",
-    type: "cleanliness",
-    severity: 3,
-    ai_description: "Overflowing stormwater drain with roadside litter.",
-  },
-  {
-    lat: 12.3088,
-    lng: 76.6525,
-    category: "construction",
-    type: "blockage",
-    severity: 3,
-    ai_description: "Unmarked road excavation narrowing two-lane carriageway.",
-  },
-];
-
-async function runSeed() {
+export async function runSeed(): Promise<void> {
   const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.VITE_SUPABASE_ANON_KEY;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  if (!url || !key) {
-    console.log("Supabase env vars not set; printing dry-run demo seed payload:");
-    console.log(JSON.stringify(SEED_REPORTS, null, 2));
-    return;
+  if (!url || !serviceRoleKey) {
+    throw new Error('Missing VITE_SUPABASE_URL/SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in .env');
   }
 
-  const supabase = createClient(url, key, { auth: { persistSession: false } });
-  const rows = SEED_REPORTS.map((item) => ({
-    image_url: `https://placehold.co/640x480/0f172a/ffffff?text=${encodeURIComponent(item.category)}`,
-    geom: `POINT(${item.lng} ${item.lat})`,
-    gps_accuracy: 15,
-    category: item.category,
-    type: item.type,
-    severity: item.severity,
-    is_real: true,
-    ai_description: item.ai_description,
-    department: getDepartmentForCategory(item.category),
-    priority: computePriorityScore({
-      severity: item.severity,
-      clusterCount: 1,
-      nearHospital: item.nearHospital,
-    }),
-    status: "open",
-  }));
+  const supabase = createClient(url, serviceRoleKey);
+  const now = Date.now();
 
-  const { error } = await supabase.from("reports").insert(rows);
-  if (error) {
-    console.error("Failed to seed reports:", error.message);
-    process.exit(1);
+  const reportRows = Array.from({ length: 18 }).map((_, idx) => {
+    const cat = CATEGORIES[idx % CATEGORIES.length];
+    const severity = ((idx * 2) % 5) + 1;
+
+    // First 3 reports tightly clustered within 40 meters for cluster demo
+    const isCluster = idx < 3;
+    const northM = isCluster ? (idx - 1) * 14 : (Math.random() - 0.5) * 3200;
+    const eastM = isCluster ? (idx - 1) * 12 : (Math.random() - 0.5) * 3200;
+    const coords = offsetMeters(DEMO_CENTER.lat, DEMO_CENTER.lng, northM, eastM);
+
+    let status: 'open' | 'assigned' | 'resolved' = 'open';
+    if (idx >= 12 && idx < 15) status = 'assigned';
+    if (idx >= 15) status = 'resolved';
+
+    const createdMs = now - (idx + 1) * 45 * 60_000;
+    const createdAt = new Date(createdMs).toISOString();
+    const assignedAt =
+      status !== 'open' ? new Date(createdMs + 20 * 60_000).toISOString() : null;
+    const resolvedAt =
+      status === 'resolved'
+        ? new Date(createdMs + (1 + (idx % 5)) * 3_600_000).toISOString()
+        : null;
+
+    return {
+      image_url: `https://picsum.photos/seed/freeflow-${idx + 1}/400/300`,
+      geom: `SRID=4326;POINT(${coords.lng} ${coords.lat})`,
+      gps_accuracy: 10 + (idx % 20),
+      category: cat.id,
+      type: cat.type,
+      severity,
+      ai_description: cat.desc,
+      cluster_count: isCluster ? 3 : 1,
+      priority: severity * 18 + (isCluster ? 12 : 4),
+      department: status === 'open' ? null : cat.dept,
+      status,
+      created_at: createdAt,
+      assigned_at: assignedAt,
+      resolved_at: resolvedAt,
+    };
+  });
+
+  const { error: repErr } = await supabase.from('reports').insert(reportRows);
+  if (repErr) throw repErr;
+
+  const shopOffsets = [
+    { name: 'Third Wave Coffee', offer: '15% off iced brew during detour', code: 'FLOW15', n: 320, e: 210 },
+    { name: 'GreenLeaf Pharmacy', offer: 'Free water bottle for responders', code: 'CAREFREE', n: -410, e: 290 },
+    { name: 'Corner Fresh Mart', offer: '₹50 off quick pickup order', code: 'DETOUR50', n: 180, e: -340 },
+  ];
+
+  const shopRows = shopOffsets.map((shop) => {
+    const pos = offsetMeters(DEMO_CENTER.lat, DEMO_CENTER.lng, shop.n, shop.e);
+    return {
+      name: shop.name,
+      offer: shop.offer,
+      offer_title: shop.offer,
+      promo_code: shop.code,
+      geom: `SRID=4326;POINT(${pos.lng} ${pos.lat})`,
+    };
+  });
+
+  const { error: shopErr } = await supabase.from('shops').insert(shopRows);
+  if (shopErr) {
+    console.warn('Skipped shops seed (run 003_shops.sql + 009_shops_promo.sql first):', shopErr.message);
   }
-  console.log(`Seeded ${rows.length} demo reports successfully.`);
+
+  console.log(`Seeded ${reportRows.length} reports and ${shopRows.length} shops.`);
 }
 
-runSeed();
+const isDirectRun = process.argv[1]?.endsWith('seed.ts');
+if (isDirectRun) {
+  runSeed().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

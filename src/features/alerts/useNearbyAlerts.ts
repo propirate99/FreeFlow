@@ -1,59 +1,136 @@
-import { useEffect, useState } from "react";
-import { PRIORITY_CONFIG } from "@config/priority";
-import { eventBus } from "@core/eventBus";
-import { distanceMeters } from "@core/geo";
-import type { CivicReport, LatLng } from "@core/types";
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { getDemoReports, subscribeDemoReports } from '../../core/demoStore';
+import { eventBus } from '../../core/eventBus';
+import {
+  computeBearingDegrees,
+  haversineDistanceMeters,
+  isWithinHeadingCone,
+} from '../../core/geo';
+import { isSupabaseConfigured, supabase } from '../../core/supabase';
+import type { CategoryId, LatLng, Report, ReportRow } from '../../core/types';
 
 export interface NearbyAlert {
-  id: string;
-  title: string;
-  message: string;
-  severity: number;
+  report: Report;
+  distanceMeters: number;
 }
 
+export interface NearbyAlertItem {
+  id: string;
+  category: CategoryId;
+  severity: number;
+  distance: number;
+  lat: number;
+  lng: number;
+  ai_description: string | null;
+  aheadMatch: boolean;
+}
+
+const ALERT_RADIUS_METERS = 1000;
+const AUTO_DISMISS_MS = 8000;
+
 export function useNearbyAlerts(
-  reports: CivicReport[],
-  userLocation: LatLng = { lat: 12.312, lng: 76.649 },
+  userPosition: LatLng | null,
+  userHeading: number | null = null,
 ) {
-  const [alerts, setAlerts] = useState<NearbyAlert[]>([]);
+  const [alerts, setAlerts] = useState<NearbyAlertItem[]>([]);
+  const seenIdsRef = useRef<Set<string>>(new Set());
 
-  useEffect(() => {
-    const activeNearby = reports
-      .filter(
-        (r) =>
-          r.is_real &&
-          r.status !== "resolved" &&
-          r.status !== "rejected" &&
-          distanceMeters(userLocation, { lat: r.lat, lng: r.lng }) <=
-            PRIORITY_CONFIG.alertRadiusMeters,
-      )
-      .slice(0, 3)
-      .map((r) => ({
-        id: r.id,
-        title: `${r.category.replace("_", " ")} ahead`,
-        message: `${r.ai_description} · Assigned: ${r.department}`,
-        severity: r.severity,
-      }));
+  const posRef = useRef<LatLng | null>(userPosition);
+  const headingRef = useRef<number | null>(userHeading);
+  posRef.current = userPosition;
+  headingRef.current = userHeading;
 
-    setAlerts(activeNearby);
-  }, [reports, userLocation.lat, userLocation.lng]);
+  const dismissAlert = useCallback((id: string) => {
+    setAlerts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
 
-  useEffect(() => {
-    const unsub = eventBus.on("report:submitted", (r) => {
-      if (
-        r.is_real &&
-        distanceMeters(userLocation, { lat: r.lat, lng: r.lng }) <=
-          PRIORITY_CONFIG.alertRadiusMeters
-      ) {
-        eventBus.emit("alert:nearby", {
-          title: `New ${r.category} within 1 km`,
-          message: "Alternate route suggested.",
-          severity: r.severity,
-        });
+  const evaluateIncomingReport = useCallback(
+    (report: Report) => {
+      if (report.status === 'resolved' || report.status === 'rejected') return;
+      if (seenIdsRef.current.has(report.id)) return;
+      seenIdsRef.current.add(report.id);
+
+      eventBus.emit('report:created', report);
+
+      const origin = posRef.current;
+      if (!origin) return;
+
+      const reportPos: LatLng = { lat: report.lat, lng: report.lng };
+      const distance = haversineDistanceMeters(origin, reportPos);
+      if (distance > ALERT_RADIUS_METERS) return;
+
+      let aheadMatch = false;
+      const heading = headingRef.current;
+      if (heading !== null && !Number.isNaN(heading)) {
+        const bearing = computeBearingDegrees(origin, reportPos);
+        if (!isWithinHeadingCone(heading, bearing, 60)) {
+          return;
+        }
+        aheadMatch = true;
       }
-    });
-    return unsub;
-  }, [userLocation.lat, userLocation.lng]);
 
-  return alerts;
+      const nextAlert: NearbyAlertItem = {
+        id: report.id,
+        category: report.category,
+        severity: report.severity,
+        distance,
+        lat: report.lat,
+        lng: report.lng,
+        ai_description: report.ai_description,
+        aheadMatch,
+      };
+
+      setAlerts((prev) => [nextAlert, ...prev]);
+
+      if ('vibrate' in navigator) {
+        navigator.vibrate(180);
+      }
+
+      window.setTimeout(() => {
+        dismissAlert(report.id);
+      }, AUTO_DISMISS_MS);
+    },
+    [dismissAlert],
+  );
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) {
+      // Seed existing IDs so only newly submitted/simulated reports trigger alert banners
+      getDemoReports().forEach((r) => seenIdsRef.current.add(r.id));
+      return subscribeDemoReports(() => {
+        getDemoReports().forEach((r) => evaluateIncomingReport(r));
+      });
+    }
+
+    const channel = supabase
+      .channel('nearby-report-alerts')
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'reports' },
+        async (payload) => {
+          const inserted = payload.new as ReportRow;
+          if (!supabase || seenIdsRef.current.has(inserted.id)) return;
+
+          const { data } = await supabase
+            .from('reports_view')
+            .select('*')
+            .eq('id', inserted.id)
+            .single();
+
+          if (data) {
+            evaluateIncomingReport(data as Report);
+          }
+        },
+      )
+      .subscribe();
+
+    return () => {
+      void supabase?.removeChannel(channel);
+    };
+  }, [evaluateIncomingReport]);
+
+  return {
+    alerts,
+    dismissAlert,
+  };
 }

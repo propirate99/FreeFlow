@@ -33,7 +33,9 @@ export function addDemoReport(newReport: Report): void {
 
 export function updateDemoReport(
   id: string,
-  patch: Partial<Pick<Report, 'department' | 'status' | 'assigned_at' | 'resolved_at'>>,
+  patch: Partial<
+    Pick<Report, 'department' | 'status' | 'assigned_at' | 'resolved_at' | 'after_image_url'>
+  >,
 ): Report | null {
   let updated: Report | null = null;
   reports = reports.map((r) => {

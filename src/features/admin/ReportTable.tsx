@@ -29,6 +29,7 @@ function StatusBadge({ status }: { status: ReportStatus }) {
     assigned: 'bg-amber-500/15 text-amber-800 border-amber-300/60',
     in_progress: 'bg-sky-500/15 text-sky-800 border-sky-300/60',
     resolved: 'bg-emerald-500/15 text-emerald-800 border-emerald-300/60',
+    rejected: 'bg-slate-500/15 text-slate-600 border-slate-300/60',
   };
   return (
     <span
@@ -46,6 +47,7 @@ interface ReportTableProps {
   onSelectReport: (id: string) => void;
   onAssignDepartment: (id: string, department: Department) => void;
   onUpdateStatus: (id: string, status: ReportStatus) => void;
+  onOpenResolve?: (report: Report) => void;
   onResetFilters?: () => void;
 }
 
@@ -56,6 +58,7 @@ export function ReportTable({
   onSelectReport,
   onAssignDepartment,
   onUpdateStatus,
+  onOpenResolve,
   onResetFilters,
 }: ReportTableProps) {
   const [sortKey, setSortKey] = useState<SortKey>('priority');
@@ -271,10 +274,12 @@ export function ReportTable({
                       {report.status !== 'resolved' ? (
                         <button
                           type="button"
-                          onClick={() => onUpdateStatus(report.id, 'resolved')}
+                          onClick={() =>
+                            onOpenResolve ? onOpenResolve(report) : onUpdateStatus(report.id, 'resolved')
+                          }
                           className="spring-press rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm hover:bg-emerald-700"
                         >
-                          Mark resolved
+                          Resolve
                         </button>
                       ) : null}
                     </div>

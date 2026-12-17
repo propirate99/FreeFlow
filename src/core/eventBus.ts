@@ -1,37 +1,57 @@
-import type { CivicReport, ScoredRoute, ScoredRouteCandidate } from "./types";
+import type {
+  CivicReport,
+  LatLng,
+  Report,
+  ScoredRoute,
+  ScoredRouteCandidate,
+} from './types';
 
-export interface EventMap {
-  "report:submitted": CivicReport;
-  "report:updated": CivicReport;
-  "route:selected": ScoredRoute | ScoredRouteCandidate;
-  "alert:nearby": { title: string; message: string; severity: number };
-  "toast:show": { message: string; kind?: "info" | "success" | "warning" | "error" };
+export interface AppEvents {
+  'report:created': Report;
+  'report:resolved': Report;
+  'route:started': {
+    origin: LatLng;
+    dest: LatLng;
+    label?: string;
+  };
+  'report:submitted': CivicReport;
+  'report:updated': CivicReport;
+  'route:selected': ScoredRoute | ScoredRouteCandidate;
+  'alert:nearby': { title: string; message: string; severity: number };
+  'toast:show': { message: string; kind?: 'info' | 'success' | 'warning' | 'error' };
 }
 
-type Listener<T> = (payload: T) => void;
+export type EventMap = AppEvents;
 
-class EventBus {
-  private listeners = new Map<keyof EventMap, Set<Listener<never>>>();
+type EventKey = keyof AppEvents;
+type Handler<K extends EventKey> = (payload: AppEvents[K]) => void;
 
-  on<K extends keyof EventMap>(event: K, listener: Listener<EventMap[K]>): () => void {
-    let set = this.listeners.get(event);
-    if (!set) {
-      set = new Set();
-      this.listeners.set(event, set);
-    }
-    set.add(listener as Listener<never>);
+const listeners: { [K in EventKey]: Set<Handler<K>> } = {
+  'report:created': new Set(),
+  'report:resolved': new Set(),
+  'route:started': new Set(),
+  'report:submitted': new Set(),
+  'report:updated': new Set(),
+  'route:selected': new Set(),
+  'alert:nearby': new Set(),
+  'toast:show': new Set(),
+};
+
+export const eventBus = {
+  on<K extends EventKey>(event: K, handler: Handler<K>): () => void {
+    listeners[event].add(handler);
     return () => {
-      set?.delete(listener as Listener<never>);
+      listeners[event].delete(handler);
     };
-  }
+  },
 
-  emit<K extends keyof EventMap>(event: K, payload: EventMap[K]): void {
-    const set = this.listeners.get(event);
-    if (!set) return;
-    for (const fn of set) {
-      (fn as Listener<EventMap[K]>)(payload);
-    }
-  }
-}
+  off<K extends EventKey>(event: K, handler: Handler<K>): void {
+    listeners[event].delete(handler);
+  },
 
-export const eventBus = new EventBus();
+  emit<K extends EventKey>(event: K, payload: AppEvents[K]): void {
+    listeners[event].forEach((handler) => {
+      handler(payload);
+    });
+  },
+};

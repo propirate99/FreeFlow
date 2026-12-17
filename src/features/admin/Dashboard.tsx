@@ -1,15 +1,16 @@
 // NOTE (Auth): In production, enforce municipality admin role check via Supabase Auth JWT claims / RLS before mounting /admin.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { LogoutIcon, SearchIcon } from '../../components/Icons';
 import { CATEGORIES, DEPARTMENTS, getCategoryMeta } from '../../config/categories';
 import { useApp } from '../../core/AppContext';
-import type { CategoryId, Department, ReportStatus } from '../../core/types';
+import type { CategoryId, Department, Report, ReportStatus } from '../../core/types';
 import { AdminOverviewPanel } from './AdminOverviewPanel';
-import { AssignDropdown } from './AssignDropdown';
 import { ClusterMap } from './ClusterMap';
 import { Metrics } from './Metrics';
-import { ReportTable, formatRelativeAge, isSlaBreached } from './ReportTable';
+import { ReportDetail } from './ReportDetail';
+import { ReportTable, isSlaBreached } from './ReportTable';
+import { ResolveModal } from './ResolveModal';
 import { useAdminReports } from './useAdminReports';
 
 type LayoutView = 'split' | 'table' | 'map';
@@ -19,8 +20,11 @@ export function Dashboard() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user, signOut, pushToast, setCommandOpen } = useApp();
-  const { reports, loading, error, refresh, assignDepartment, updateStatus } =
+  const { reports, loading, error, refresh, assignDepartment, updateStatus, resolveOptimistic } =
     useAdminReports();
+
+  const [resolveTarget, setResolveTarget] = useState<Report | null>(null);
+  const rollbackRef = useRef<(() => void) | null>(null);
 
   const initialReportId = searchParams.get('report');
   const initialSectionParam = searchParams.get('section');
@@ -409,6 +413,7 @@ export function Dashboard() {
                 }}
                 onAssignDepartment={(id, dept) => void handleAssign(id, dept)}
                 onUpdateStatus={(id, status) => void handleStatusChange(id, status)}
+                onOpenResolve={(rep) => setResolveTarget(rep)}
                 onResetFilters={resetFilters}
               />
             </div>
@@ -435,10 +440,11 @@ export function Dashboard() {
             className="glass-surface rounded-3xl p-4 xl:col-span-3"
           >
             {selectedReport ? (
-              <ReportInspector
+              <ReportDetail
                 report={selectedReport}
                 onAssign={(dept) => void handleAssign(selectedReport.id, dept)}
                 onStatus={(status) => void handleStatusChange(selectedReport.id, status)}
+                onOpenResolve={(rep) => setResolveTarget(rep)}
               />
             ) : (
               <div className="flex h-64 items-center justify-center text-center text-xs text-secondary-ink">
@@ -452,6 +458,19 @@ export function Dashboard() {
       <Metrics reports={reports} />
         </>
       )}
+
+      <ResolveModal
+        report={resolveTarget}
+        onClose={() => setResolveTarget(null)}
+        onResolvedOptimistic={(id, afterUrl) => {
+          rollbackRef.current = resolveOptimistic(id, afterUrl);
+          pushToast('Report marked resolved with proof', 'success');
+        }}
+        onRollback={() => {
+          rollbackRef.current?.();
+          pushToast('Could not resolve report on server; reverted', 'error');
+        }}
+      />
     </div>
   );
 }
@@ -473,110 +492,6 @@ function MetricPill({
       <p className={`mt-1 text-2xl font-bold tracking-tight tabular-nums ${accent}`}>
         {value}
       </p>
-    </div>
-  );
-}
-
-function ReportInspector({
-  report,
-  onAssign,
-  onStatus,
-}: {
-  report: NonNullable<ReturnType<typeof useAdminReports>['reports'][number]>;
-  onAssign: (dept: Department) => void;
-  onStatus: (status: ReportStatus) => void;
-}) {
-  const meta = getCategoryMeta(report.category);
-  const breached = isSlaBreached(report);
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <span className="text-secondary-ink text-[11px] font-semibold uppercase tracking-wider">
-          Incident Inspector
-        </span>
-        {breached ? (
-          <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-[10px] font-bold text-white">
-            SLA Breach
-          </span>
-        ) : null}
-      </div>
-
-      <img
-        src={report.image_url}
-        alt={meta.label}
-        className="h-44 w-full rounded-2xl border border-white/60 object-cover shadow-sm"
-      />
-
-      <div>
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-primary-ink text-base font-bold">
-            {meta.emoji} {meta.label}
-          </h2>
-          <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-xs font-bold text-sky-800">
-            Priority {Math.round(report.priority)}
-          </span>
-        </div>
-        <p className="text-secondary-ink mt-1.5 text-xs leading-relaxed">
-          {report.ai_description ?? 'No AI summary returned yet.'}
-        </p>
-      </div>
-
-      <div className="glass-control space-y-2 rounded-2xl p-3 text-xs">
-        <div className="flex justify-between">
-          <span className="text-secondary-ink">Cluster Size</span>
-          <span className="text-primary-ink font-semibold">{report.cluster_count} reports</span>
-        </div>
-        <div className="flex justify-between">
-          <span className="text-secondary-ink">Severity</span>
-          <span className="text-primary-ink font-semibold">Level {report.severity} / 5</span>
-        </div>
-        <div className="flex justify-between">
-          <span className="text-secondary-ink">Coordinates</span>
-          <span className="text-primary-ink font-mono text-[11px]">
-            {report.lat.toFixed(4)}, {report.lng.toFixed(4)}
-          </span>
-        </div>
-        <div className="flex justify-between">
-          <span className="text-secondary-ink">Age</span>
-          <span className="text-primary-ink font-semibold">
-            {formatRelativeAge(report.created_at)} ago
-          </span>
-        </div>
-      </div>
-
-      <div className="space-y-2">
-        <label className="text-secondary-ink block text-[11px] font-semibold uppercase tracking-wider">
-          Dispatch Department
-        </label>
-        <AssignDropdown value={report.department} onChange={onAssign} />
-      </div>
-
-      <div className="flex flex-col gap-2 pt-1">
-        {report.status !== 'in_progress' && report.status !== 'resolved' ? (
-          <button
-            type="button"
-            onClick={() => onStatus('in_progress')}
-            className="glass-control spring-press w-full rounded-full py-2.5 text-xs font-semibold text-sky-700"
-          >
-            Mark in progress
-          </button>
-        ) : null}
-
-        {report.status !== 'resolved' ? (
-          <button
-            type="button"
-            onClick={() => onStatus('resolved')}
-            className="spring-press w-full rounded-full bg-emerald-600 py-2.5 text-xs font-semibold text-white shadow-md hover:bg-emerald-700"
-          >
-            Mark resolved
-          </button>
-        ) : (
-          <div className="rounded-full bg-emerald-500/15 py-2 text-center text-xs font-semibold text-emerald-800">
-            Cleared & Resolved
-          </div>
-        )}
-      </div>
     </div>
   );
 }

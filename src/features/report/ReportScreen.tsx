@@ -42,8 +42,10 @@ export function ReportScreen() {
   };
 
   const handleSubmitTap = async () => {
-    await submit();
-    pushToast('Civic report submitted', 'success');
+    const ok = await submit();
+    if (ok) {
+      pushToast('Civic report submitted', 'success');
+    }
   };
 
   // Success screen shown immediately once insert/invoke returns

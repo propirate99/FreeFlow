@@ -1,0 +1,11 @@
+{
+  "name": "FreeFlow — Civic Road & Cleanliness Response",
+  "short_name": "FreeFlow",
+  "description": "Real-time AI road-blockage & cleanliness reporting, priority dispatch, and safer routing PWA.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#1e3a8a",
+  "orientation": "portrait-primary",
+  "icons": []
+}

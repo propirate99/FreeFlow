@@ -103,23 +103,28 @@ Full schema, component responsibilities, risks, and business model are documente
 
 ```text
 FreeFlow/
-├── .github/
-│   ├── ISSUE_TEMPLATE/        # Bug report, feature request, and hackathon task forms
-│   ├── workflows/             # CI checks (repo hygiene + lint/build once app is scaffolded)
-│   ├── CODEOWNERS             # Default repository reviewers
-│   └── PULL_REQUEST_TEMPLATE.md
-├── docs/
-│   ├── DESIGN.md              # Full system design, data model, algorithms & risks
-│   └── HACKATHON_GUIDE.md     # Tech Avishkar 3.0 submission details, sprint plan & pitch guide
-├── .editorconfig              # Cross-IDE formatting defaults
-├── .env.example               # Template for client & Edge Function environment variables
-├── .gitattributes             # Consistent LF line endings across OSes
-├── .gitignore                 # Node, Vite/Next, Vercel, Supabase & secret ignores
-├── CODE_OF_CONDUCT.md         # Community standards
-├── CONTRIBUTING.md            # Team OG git workflow & coding conventions
-├── LICENSE                    # MIT License
-├── README.md                  # Project overview
-└── SECURITY.md                # Vulnerability reporting & privacy guidelines
+├── .github/                   # Issue forms, PR template, CODEOWNERS & CI workflow
+├── config/                    # Categories, priority weights, SLA hours & feature flags
+├── docs/                      # DESIGN.md, HACKATHON_GUIDE.md, architecture.md, adding-a-feature.md, pitch.md
+├── scripts/                   # Demo seed.ts & simulate-reports.ts
+├── src/
+│   ├── core/                  # Supabase client, auth, geo helpers, types, eventBus & feature registry
+│   ├── features/              # Modular vertical slices: report, map, routing, alerts, ads, cleanliness, admin
+│   ├── pwa/                   # Web app manifest & service worker
+│   ├── services/              # Pluggable AIProvider (Gemini + mock fallback) & Nominatim geocoder
+│   ├── ui/                    # Reusable Button, BottomSheet, Toast & Leaflet MapView
+│   ├── App.tsx                # Feature registry shell
+│   └── main.tsx
+├── supabase/
+│   ├── migrations/            # 001..004 PostGIS extensions, schema, shops & clustering/priority RPCs
+│   ├── functions/             # analyze-report, notify-nearby & _shared helpers
+│   └── seed.sql               # Mysuru demo seed data
+├── tests/                     # routeScorer.test.ts & priority.test.ts
+├── .env.example               # Client & Edge Function environment variables template
+├── index.html
+├── package.json
+├── tsconfig.json
+└── vite.config.ts
 ```
 
 ---
@@ -144,10 +149,18 @@ cp .env.example .env.local
 ```
 Fill in your `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and configure `SUPABASE_SERVICE_ROLE_KEY` and `GEMINI_API_KEY` as Supabase Edge Function secrets (never expose server keys in `VITE_*` client variables).
 
-### 3. Install & run (once the React PWA package is initialized)
+### 3. Install, test & run
 ```bash
 npm install
+npm test
+npm run build
 npm run dev
+```
+
+Demo helper scripts (dry-run safely if Supabase env vars are not set):
+```bash
+npm run seed
+npm run simulate
 ```
 
 ---

@@ -4,7 +4,8 @@
 ALTER TABLE public.reports
   ADD COLUMN IF NOT EXISTS after_image_url text;
 
-CREATE OR REPLACE VIEW public.reports_view AS
+DROP VIEW IF EXISTS public.reports_view;
+CREATE VIEW public.reports_view AS
 SELECT
   id,
   image_url,

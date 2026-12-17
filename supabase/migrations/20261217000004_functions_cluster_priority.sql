@@ -228,7 +228,8 @@ FOR EACH ROW
 EXECUTE FUNCTION public.reports_after_insert_cluster_fn();
 
 -- 6) View exposing lat/lng plus cluster, SLA, and AI provenance fields
-CREATE OR REPLACE VIEW public.reports_view AS
+DROP VIEW IF EXISTS public.reports_view;
+CREATE VIEW public.reports_view AS
 SELECT
   id,
   image_url,

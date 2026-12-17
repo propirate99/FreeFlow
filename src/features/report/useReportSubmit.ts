@@ -7,7 +7,7 @@ import type {
   SubmitState,
 } from '../../core/types';
 import { getClientId, sha256 } from './hash';
-import { submitReport, uploadImage } from './api';
+import { blobToBase64Payload, submitReport, uploadImage } from './api';
 
 interface UseReportSubmitParams {
   photoBlob: Blob | null;
@@ -63,13 +63,15 @@ export function useReportSubmit({
     setError(null);
 
     try {
-      const [imageUrl, imageHash] = await Promise.all([
+      const [imageUrl, imageHash, imageBase64] = await Promise.all([
         uploadImage(photoBlob, userId),
         sha256(photoBlob),
+        blobToBase64Payload(photoBlob),
       ]);
       const clientId = getClientId();
       const saved = await submitReport({
         image_url: imageUrl,
+        image_base64: imageBase64,
         lat,
         lng,
         accuracy,

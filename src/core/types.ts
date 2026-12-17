@@ -96,6 +96,7 @@ export type Report = {
   severity: number;
   is_real?: boolean;
   ai_description: string | null;
+  road_blocked?: boolean;
   cluster_count: number;
   priority: number;
   department: Department | null;
@@ -104,6 +105,7 @@ export type Report = {
   assigned_at: string | null;
   resolved_at: string | null;
   sla_due_at?: string | null;
+  sla_deadline?: string | null;
   cluster_id?: string | null;
   ai_source?: 'gemini' | 'mock' | string | null;
 };
@@ -122,6 +124,8 @@ export type ReportRow = {
   severity: number;
   is_real?: boolean;
   ai_description: string | null;
+  road_blocked?: boolean;
+  sla_deadline?: string | null;
   cluster_id?: string | null;
   cluster_count: number;
   priority: number;
@@ -148,6 +152,8 @@ export type ReportInsert = {
   severity?: number;
   is_real?: boolean;
   ai_description?: string | null;
+  road_blocked?: boolean;
+  sla_deadline?: string | null;
   cluster_id?: string | null;
   cluster_count?: number;
   priority?: number;
@@ -356,6 +362,7 @@ export type SubmitState = 'idle' | 'uploading' | 'done' | 'error';
 
 export interface SubmitReportInput {
   image_url: string;
+  image_base64?: string;
   lat: number;
   lng: number;
   accuracy: number;

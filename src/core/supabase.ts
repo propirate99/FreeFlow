@@ -1,15 +1,28 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from './types';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
+const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
 
-export const isSupabaseConfigured = Boolean(
+const hasValidUrl = Boolean(
   supabaseUrl &&
-    supabaseAnonKey &&
-    supabaseUrl.startsWith('http') &&
-    supabaseAnonKey.length > 12,
+    (supabaseUrl.startsWith('https://') || supabaseUrl.startsWith('http://')) &&
+    !supabaseUrl.includes('your-project-ref') &&
+    !supabaseUrl.includes('<'),
 );
+
+const hasValidKey = Boolean(
+  supabaseAnonKey &&
+    supabaseAnonKey.length > 12 &&
+    !supabaseAnonKey.includes('your-supabase-anon-key') &&
+    !supabaseAnonKey.includes('<'),
+);
+
+export const isSupabaseConfigured = hasValidUrl && hasValidKey;
+
+export const supabaseConfigMessage = isSupabaseConfigured
+  ? null
+  : 'Supabase not configured — running in local Demo Mode.';
 
 export const supabase: SupabaseClient<Database> | null = isSupabaseConfigured
   ? createClient<Database>(supabaseUrl as string, supabaseAnonKey as string, {

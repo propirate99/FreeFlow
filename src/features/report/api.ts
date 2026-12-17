@@ -22,6 +22,11 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+export async function blobToBase64Payload(blob: Blob): Promise<string> {
+  const dataUrl = await blobToDataUrl(blob);
+  return dataUrl.replace(/^data:image\/[\w.+-]+;base64,/i, '');
+}
+
 export async function uploadImage(
   blob: Blob,
   userId = 'citizen-anon',
@@ -94,6 +99,7 @@ export async function submitReport(
       {
         body: {
           image_url: input.image_url,
+          image_base64: input.image_base64,
           lat: input.lat,
           lng: input.lng,
           accuracy: input.accuracy,
@@ -134,6 +140,9 @@ export async function submitReport(
         type: categoryMeta.type,
         severity: returned.severity ?? 3,
         ai_description: returned.ai_description ?? null,
+        road_blocked: returned.road_blocked ?? categoryMeta.type === 'blockage',
+        ai_source: returned.ai_source ?? data.ai_source ?? undefined,
+        sla_deadline: returned.sla_deadline ?? null,
         cluster_count: returned.cluster_count ?? 1,
         priority: returned.priority ?? 50,
         department: returned.department ?? null,
@@ -169,6 +178,7 @@ export async function submitReport(
       gps_accuracy: input.accuracy,
       category: input.category,
       type: categoryMeta.type,
+      severity: 3,
       department: categoryMeta.department,
       status: 'open',
     })

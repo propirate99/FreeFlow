@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import './loadEnv';
 import { createClient } from '@supabase/supabase-js';
 
 export const DEMO_CENTER = {
@@ -96,7 +96,7 @@ export async function runSeed(): Promise<void> {
 
   const { error: shopErr } = await supabase.from('shops').insert(shopRows);
   if (shopErr) {
-    console.warn('Skipped shops seed (run 003_shops.sql + 009_shops_promo.sql first):', shopErr.message);
+    console.warn('Skipped shops seed (run `supabase db push` migrations first):', shopErr.message);
   }
 
   console.log(`Seeded ${reportRows.length} reports and ${shopRows.length} shops.`);

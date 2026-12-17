@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CameraIcon, CheckIcon } from '../../components/Icons';
 
-const MAX_CAPTURE_WIDTH = 1280;
+const MAX_CAPTURE_WIDTH = 1024;
 const JPEG_QUALITY = 0.7;
 
 export async function captureVideoSnapshot(

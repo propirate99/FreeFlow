@@ -96,6 +96,30 @@ function AppRoutes() {
           }
         />
         <Route
+          path="/freeflow"
+          element={
+            <RequireAuth>
+              <LiveMapScreen />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/freeflow/report"
+          element={
+            <RequireAuth>
+              <ReportScreen />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/freeflow/admin"
+          element={
+            <RequireAuth allowedRole="admin">
+              <Dashboard />
+            </RequireAuth>
+          }
+        />
+        <Route
           path="/activity"
           element={
             <RequireAuth>

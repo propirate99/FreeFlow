@@ -6,7 +6,8 @@ ALTER TABLE public.reports
   ADD COLUMN IF NOT EXISTS ai_source text,
   ADD COLUMN IF NOT EXISTS cluster_count integer NOT NULL DEFAULT 1;
 
-CREATE OR REPLACE VIEW public.reports_view AS
+DROP VIEW IF EXISTS public.reports_view;
+CREATE VIEW public.reports_view AS
 SELECT
   id,
   image_url,

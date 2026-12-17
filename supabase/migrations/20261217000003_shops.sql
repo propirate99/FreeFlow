@@ -17,9 +17,11 @@ CREATE INDEX IF NOT EXISTS idx_shops_active ON public.shops (active);
 
 ALTER TABLE public.shops ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Anyone can view active shop offers" ON public.shops;
 CREATE POLICY "Anyone can view active shop offers" ON public.shops
   FOR SELECT USING (active = true);
 
+DROP POLICY IF EXISTS "Shop owners and officers can manage offers" ON public.shops;
 CREATE POLICY "Shop owners and officers can manage offers" ON public.shops
   FOR ALL USING (
     auth.uid() = owner_id

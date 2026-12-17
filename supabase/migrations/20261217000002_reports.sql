@@ -14,16 +14,16 @@ CREATE TABLE IF NOT EXISTS public.reports (
   image_url text NOT NULL,
   image_hash text,
   geom geography(Point, 4326) NOT NULL,
-  gps_accuracy double precision NOT NULL CHECK (gps_accuracy > 0 AND gps_accuracy <= 100),
+  gps_accuracy double precision DEFAULT 20 CHECK (gps_accuracy > 0 AND gps_accuracy <= 100),
   category text NOT NULL,
   type text NOT NULL CHECK (type IN ('blockage', 'cleanliness')),
-  severity integer NOT NULL CHECK (severity BETWEEN 1 AND 5),
+  severity integer NOT NULL DEFAULT 3 CHECK (severity BETWEEN 1 AND 5),
   is_real boolean NOT NULL DEFAULT true,
   ai_description text,
   cluster_id uuid,
   priority double precision NOT NULL DEFAULT 0,
   road_factor double precision NOT NULL DEFAULT 1.0,
-  department text NOT NULL,
+  department text NOT NULL DEFAULT 'Civic Maintenance',
   status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'assigned', 'in_progress', 'resolved', 'rejected')),
   created_at timestamptz NOT NULL DEFAULT now(),
   assigned_at timestamptz,
@@ -63,18 +63,23 @@ ALTER TABLE public.reports ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_locations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.critical_zones ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can read own profile" ON public.users;
 CREATE POLICY "Users can read own profile" ON public.users
   FOR SELECT USING (auth.uid() = id);
 
+DROP POLICY IF EXISTS "Users can update own profile" ON public.users;
 CREATE POLICY "Users can update own profile" ON public.users
   FOR UPDATE USING (auth.uid() = id);
 
+DROP POLICY IF EXISTS "Public can view verified active/resolved reports" ON public.reports;
 CREATE POLICY "Public can view verified active/resolved reports" ON public.reports
   FOR SELECT USING (is_real = true);
 
+DROP POLICY IF EXISTS "Authenticated users can submit reports" ON public.reports;
 CREATE POLICY "Authenticated users can submit reports" ON public.reports
   FOR INSERT WITH CHECK (auth.role() = 'authenticated' OR auth.role() = 'anon');
 
+DROP POLICY IF EXISTS "Officers can update report assignment and resolution" ON public.reports;
 CREATE POLICY "Officers can update report assignment and resolution" ON public.reports
   FOR UPDATE USING (
     EXISTS (
@@ -83,8 +88,10 @@ CREATE POLICY "Officers can update report assignment and resolution" ON public.r
     )
   );
 
+DROP POLICY IF EXISTS "Users manage own live location" ON public.user_locations;
 CREATE POLICY "Users manage own live location" ON public.user_locations
   FOR ALL USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Public can read critical zones" ON public.critical_zones;
 CREATE POLICY "Public can read critical zones" ON public.critical_zones
   FOR SELECT USING (true);

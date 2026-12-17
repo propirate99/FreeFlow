@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useApp } from '../core/AppContext';
+import { isSupabaseConfigured, supabaseConfigMessage } from '../core/supabase';
 import { ToastViewport } from '../ui/Toast';
 import {
   ActivityIcon,
@@ -41,6 +42,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const { user, isAuthenticated, signOut } = useApp();
   const [avatarOpen, setAvatarOpen] = useState(false);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const showSupabaseBanner = !isSupabaseConfigured && !bannerDismissed;
 
   const desktopNavItems = useMemo<NavItem[]>(() => {
     if (user.role === 'admin') {
@@ -100,7 +103,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     location.pathname === '/' ||
     location.pathname === '/login' ||
     location.pathname === '/report' ||
+    location.pathname === '/freeflow/report' ||
     location.pathname === '/map' ||
+    location.pathname === '/freeflow' ||
     location.pathname === '/routes';
 
   const activeIndex = Math.max(
@@ -116,10 +121,28 @@ export function AppShell({ children }: { children: ReactNode }) {
     navigate('/', { replace: true });
   };
 
+  const configBanner = showSupabaseBanner ? (
+    <div
+      role="status"
+      className="pointer-events-auto fixed top-3 left-1/2 z-50 flex w-[min(92vw,420px)] -translate-x-1/2 items-center justify-between gap-2 rounded-full border border-amber-300/80 bg-amber-50/90 px-3.5 py-1.5 text-xs font-medium text-amber-950 shadow-sm backdrop-blur-md"
+    >
+      <span className="truncate">{supabaseConfigMessage}</span>
+      <button
+        type="button"
+        onClick={() => setBannerDismissed(true)}
+        aria-label="Dismiss Supabase configuration notice"
+        className="shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-bold text-amber-900 hover:bg-amber-200/60"
+      >
+        ×
+      </button>
+    </div>
+  ) : null;
+
   if (isFullBleedRoute) {
     return (
       <>
         <div className="ambient-mesh" />
+        {configBanner}
         {children}
         <ToastViewport />
       </>
@@ -250,12 +273,16 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       {/* Main Content Viewport */}
+      {configBanner}
       <main className="mx-auto min-h-screen w-full max-w-[1440px] px-4 pt-4 pb-28 sm:px-6 lg:pl-72 lg:pr-6 lg:pt-5 lg:pb-8">
         {children}
       </main>
 
       {/* Mobile Floating Glass Bottom Dock (hidden on /admin and /report) */}
-      {!location.pathname.startsWith('/admin') && !location.pathname.startsWith('/report') ? (
+      {!location.pathname.startsWith('/admin') &&
+      !location.pathname.startsWith('/report') &&
+      !location.pathname.startsWith('/freeflow/admin') &&
+      !location.pathname.startsWith('/freeflow/report') ? (
         <nav
           aria-label="Mobile Navigation"
           className="fixed bottom-3 left-3 right-3 z-40 mx-auto flex max-w-md items-center justify-between rounded-full px-2.5 py-2 glass-surface-elevated lg:hidden"

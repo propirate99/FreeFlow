@@ -4,7 +4,18 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 
+function normalizeBasePath(raw?: string): string {
+  const defaultBase = process.env.GITHUB_ACTIONS ? "/FreeFlow/" : "/";
+  const value = (raw ?? defaultBase).trim();
+  if (!value || value === "/") return "/";
+  const withLeading = value.startsWith("/") ? value : `/${value}`;
+  return withLeading.endsWith("/") ? withLeading : `${withLeading}/`;
+}
+
+const base = normalizeBasePath(process.env.VITE_BASE_PATH);
+
 export default defineConfig({
+  base,
   plugins: [
     react({
       babel: {
@@ -19,6 +30,8 @@ export default defineConfig({
     }),
     tailwindcss(),
     VitePWA({
+      base,
+      scope: base,
       registerType: "autoUpdate",
       includeAssets: ["icons/icon-192.png", "icons/icon-512.png"],
       manifest: {
@@ -26,20 +39,21 @@ export default defineConfig({
         short_name: "FreeFlow",
         description:
           "Live road alerts, camera reporting & smart blockage-free routing",
-        start_url: "/",
+        start_url: base,
+        scope: base,
         display: "standalone",
         orientation: "portrait",
         theme_color: "#0f766e",
         background_color: "#eaf3ff",
         icons: [
           {
-            src: "/icons/icon-192.png",
+            src: `${base}icons/icon-192.png`,
             sizes: "192x192",
             type: "image/png",
             purpose: "any maskable",
           },
           {
-            src: "/icons/icon-512.png",
+            src: `${base}icons/icon-512.png`,
             sizes: "512x512",
             type: "image/png",
             purpose: "any maskable",

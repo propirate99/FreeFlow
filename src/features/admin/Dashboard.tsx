@@ -190,7 +190,7 @@ export function Dashboard() {
 
   const handleShareWorkspace = async () => {
     const url = selectedReport
-      ? `${window.location.origin}/admin?report=${encodeURIComponent(selectedReport.id)}`
+      ? `${window.location.origin}${import.meta.env.BASE_URL}admin?report=${encodeURIComponent(selectedReport.id)}`
       : window.location.href;
     try {
       await navigator.clipboard.writeText(url);

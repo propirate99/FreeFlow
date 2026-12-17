@@ -24,6 +24,8 @@ export async function pushSystemNotificationBar({
     return;
   }
 
+  const iconUrl = `${import.meta.env.BASE_URL}icons/icon-192.png`;
+
   try {
     if ('serviceWorker' in navigator) {
       const reg = await navigator.serviceWorker.getRegistration();
@@ -31,8 +33,8 @@ export async function pushSystemNotificationBar({
         await reg.showNotification(title, {
           body,
           tag,
-          icon: '/icons/icon-192.png',
-          badge: '/icons/icon-192.png',
+          icon: iconUrl,
+          badge: iconUrl,
         });
         return;
       }
@@ -41,7 +43,7 @@ export async function pushSystemNotificationBar({
     new Notification(title, {
       body,
       tag,
-      icon: '/icons/icon-192.png',
+      icon: iconUrl,
     });
   } catch {
     // Fallback cleanly to in-app alert banner when OS blocks background notifications

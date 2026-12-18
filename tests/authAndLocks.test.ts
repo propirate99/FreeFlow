@@ -105,6 +105,8 @@ describe('Real-time auth guards and duration formatting', () => {
     );
     expect(loginSource).toContain('Continue with Apple');
     expect(loginSource).toContain('Continue with Google');
+    expect(loginSource).toContain("useState<VerifyMethod>('password')");
+    expect(loginSource).toContain('Try 6-Digit Email Code Instead');
     expect(loginSource).not.toContain('disabled={busy || !isSupabaseConfigured}');
     expect(appCtxSource).toContain('fetchAuthProvidersStatus');
 

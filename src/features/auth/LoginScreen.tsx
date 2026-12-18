@@ -97,7 +97,7 @@ export function LoginScreen() {
 
   const [tab, setTab] = useState<AuthTab>(initialTab);
   const [step, setStep] = useState<CitizenStep>('choose');
-  const [verifyMethod, setVerifyMethod] = useState<VerifyMethod>('otp');
+  const [verifyMethod, setVerifyMethod] = useState<VerifyMethod>('password');
   const [passwordMode, setPasswordMode] = useState<PasswordMode>('signin');
 
   const [fullName, setFullName] = useState('');
@@ -107,6 +107,7 @@ export function LoginScreen() {
   const [otpCode, setOtpCode] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  const [passwordFallbackReady, setPasswordFallbackReady] = useState(false);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -166,7 +167,7 @@ export function LoginScreen() {
     }
   };
 
-  const handleEmailContinue = async (event: FormEvent) => {
+  const handleEmailContinue = (event: FormEvent) => {
     event.preventDefault();
     const clean = email.trim().toLowerCase();
     if (!clean) return;
@@ -177,36 +178,34 @@ export function LoginScreen() {
     setEmail(clean);
     setError(null);
     setInfoMessage(null);
+    setPasswordFallbackReady(false);
+    setVerifyMethod('password');
     setStep('verify');
-
-    if (verifyMethod === 'otp' && !otpSent) {
-      setBusy(true);
-      try {
-        await sendEmailOtp(clean);
-        setOtpSent(true);
-        setCooldown(60);
-        setInfoMessage(`Sent a 6-digit code & magic link to ${clean}.`);
-      } catch (err) {
-        setError(mapAuthError(err instanceof Error ? err.message : 'Could not send code.'));
-      } finally {
-        setBusy(false);
-      }
-    }
   };
 
-  const handleResendOtp = async () => {
-    if (cooldown > 0 || busy) return;
+  const triggerOtpSend = async (switchTabFirst = false) => {
+    if (switchTabFirst) {
+      setVerifyMethod('otp');
+    }
+    if (busy) return;
     const clean = email.trim().toLowerCase();
     if (!clean) return;
+    if (cooldown > 0) {
+      setError(null);
+      setInfoMessage(`Check your inbox for a recent code, or retry in ${cooldown}s.`);
+      return;
+    }
     setError(null);
+    setInfoMessage(null);
+    setPasswordFallbackReady(false);
     setBusy(true);
     try {
       await sendEmailOtp(clean);
       setOtpSent(true);
       setCooldown(60);
-      setInfoMessage(`Fresh 6-digit code sent to ${clean}.`);
+      setInfoMessage(`Sent a 6-digit code & sign-in link to ${clean}.`);
     } catch (err) {
-      setError(mapAuthError(err instanceof Error ? err.message : 'Resend failed.'));
+      setError(mapAuthError(err instanceof Error ? err.message : 'Could not send code.'));
     } finally {
       setBusy(false);
     }
@@ -233,6 +232,7 @@ export function LoginScreen() {
     event.preventDefault();
     setError(null);
     setInfoMessage(null);
+    setPasswordFallbackReady(false);
     setBusy(true);
     const clean = email.trim().toLowerCase();
     try {
@@ -245,12 +245,14 @@ export function LoginScreen() {
           navigate(resolvedNext === '/login' ? '/' : resolvedNext, { replace: true });
         } else {
           setInfoMessage(
-            'Account created! Click the verification link in your inbox, or use a 6-digit code.',
+            'Account created! Click the verification link in your inbox, or switch to 6-Digit Code.',
           );
+          setPasswordFallbackReady(true);
         }
       }
     } catch (err) {
       setError(mapAuthError(err instanceof Error ? err.message : 'Authentication failed.'));
+      setPasswordFallbackReady(true);
     } finally {
       setBusy(false);
     }
@@ -421,7 +423,7 @@ export function LoginScreen() {
                 </div>
 
                 {/* Step 1 Email Input */}
-                <form onSubmit={(e) => void handleEmailContinue(e)} className="space-y-2.5">
+                <form onSubmit={handleEmailContinue} className="space-y-2.5">
                   <input
                     type="email"
                     required
@@ -438,12 +440,12 @@ export function LoginScreen() {
                     disabled={busy}
                     className="spring-press min-h-[48px] w-full rounded-full bg-gradient-to-r from-sky-600 to-blue-600 py-3 text-sm font-bold text-white shadow-lg shadow-sky-600/25 disabled:opacity-50"
                   >
-                    {busy ? 'Sending code…' : 'Continue with Email →'}
+                    Continue with Email →
                   </button>
                 </form>
               </>
             ) : (
-              /* Step 2: 6-Digit Code OR Password */
+              /* Step 2: Password (Recommended) -> Fallback to 6-Digit Code / OTP */
               <div className="space-y-3.5">
                 <div className="glass-control flex items-center justify-between rounded-full px-4 py-2 text-xs">
                   <span className="text-primary-ink truncate font-semibold">{email}</span>
@@ -453,6 +455,7 @@ export function LoginScreen() {
                       setStep('choose');
                       setOtpSent(false);
                       setOtpCode('');
+                      setPasswordFallbackReady(false);
                       setError(null);
                       setInfoMessage(null);
                     }}
@@ -466,7 +469,22 @@ export function LoginScreen() {
                   <button
                     type="button"
                     onClick={() => {
+                      setVerifyMethod('password');
+                      setError(null);
+                    }}
+                    className={`rounded-full py-1.5 text-xs font-semibold transition ${
+                      verifyMethod === 'password'
+                        ? 'bg-white/90 text-slate-900 shadow-sm'
+                        : 'text-secondary-ink'
+                    }`}
+                  >
+                    Password ★
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
                       setVerifyMethod('otp');
+                      setPasswordFallbackReady(false);
                       setError(null);
                     }}
                     className={`rounded-full py-1.5 text-xs font-semibold transition ${
@@ -477,68 +495,19 @@ export function LoginScreen() {
                   >
                     6-Digit Code
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setVerifyMethod('password');
-                      setError(null);
-                    }}
-                    className={`rounded-full py-1.5 text-xs font-semibold transition ${
-                      verifyMethod === 'password'
-                        ? 'bg-white/90 text-slate-900 shadow-sm'
-                        : 'text-secondary-ink'
-                    }`}
-                  >
-                    Password
-                  </button>
                 </div>
 
-                {verifyMethod === 'otp' ? (
-                  <form onSubmit={(e) => void handleVerifyOtpSubmit(e)} className="space-y-2.5">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      maxLength={6}
-                      value={otpCode}
-                      onChange={(e) =>
-                        setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))
-                      }
-                      placeholder="Enter 6-digit code"
-                      aria-label="6-digit verification code"
-                      className="glass-control text-primary-ink min-h-[48px] w-full rounded-full px-4 py-3 text-center font-mono text-base font-bold tracking-[0.35em] outline-none"
-                    />
-
-                    <button
-                      type="submit"
-                      disabled={busy || otpCode.length < 6}
-                      className="spring-press min-h-[48px] w-full rounded-full bg-gradient-to-r from-sky-600 to-blue-600 py-3 text-sm font-bold text-white shadow-lg shadow-sky-600/25 disabled:opacity-50"
-                    >
-                      {busy ? 'Verifying…' : 'Verify & Sign In'}
-                    </button>
-
-                    <div className="flex justify-center pt-1">
-                      <button
-                        type="button"
-                        disabled={cooldown > 0 || busy}
-                        onClick={() => void handleResendOtp()}
-                        className="text-xs font-semibold text-sky-700 disabled:text-secondary-ink"
-                      >
-                        {cooldown > 0
-                          ? `Resend code in ${cooldown}s`
-                          : otpSent
-                            ? 'Resend 6-digit code'
-                            : 'Send 6-digit code'}
-                      </button>
-                    </div>
-                  </form>
-                ) : (
+                {verifyMethod === 'password' ? (
                   <form onSubmit={(e) => void handlePasswordSubmit(e)} className="space-y-2.5">
-                    <div className="flex justify-end px-1">
+                    <div className="flex items-center justify-between px-1">
+                      <span className="text-[11px] font-semibold text-emerald-700">
+                        Recommended
+                      </span>
                       <button
                         type="button"
                         onClick={() => {
                           setPasswordMode((m) => (m === 'signin' ? 'signup' : 'signin'));
+                          setPasswordFallbackReady(false);
                           setError(null);
                           setInfoMessage(null);
                         }}
@@ -596,20 +565,117 @@ export function LoginScreen() {
                           ? 'Sign In'
                           : 'Create Account'}
                     </button>
+
+                    <div className="flex justify-center pt-1">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void triggerOtpSend(true)}
+                        className="text-xs font-semibold text-sky-700 hover:underline disabled:text-secondary-ink"
+                      >
+                        Password didn’t work? Use 6-Digit Code / OTP →
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <form onSubmit={(e) => void handleVerifyOtpSubmit(e)} className="space-y-2.5">
+                    {!otpSent ? (
+                      <button
+                        type="button"
+                        disabled={busy || cooldown > 0}
+                        onClick={() => void triggerOtpSend(false)}
+                        className="glass-control spring-press min-h-[44px] w-full rounded-full py-2.5 text-xs font-bold text-sky-700 hover:bg-white/70 disabled:text-secondary-ink"
+                      >
+                        {busy
+                          ? 'Sending code…'
+                          : cooldown > 0
+                            ? `Wait ${cooldown}s to send code`
+                            : 'Send 6-Digit Code to Email'}
+                      </button>
+                    ) : null}
+
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      value={otpCode}
+                      onChange={(e) =>
+                        setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                      }
+                      placeholder="Enter 6-digit code"
+                      aria-label="6-digit verification code"
+                      className="glass-control text-primary-ink min-h-[48px] w-full rounded-full px-4 py-3 text-center font-mono text-base font-bold tracking-[0.35em] outline-none"
+                    />
+
+                    <button
+                      type="submit"
+                      disabled={busy || otpCode.length < 6}
+                      className="spring-press min-h-[48px] w-full rounded-full bg-gradient-to-r from-sky-600 to-blue-600 py-3 text-sm font-bold text-white shadow-lg shadow-sky-600/25 disabled:opacity-50"
+                    >
+                      {busy ? 'Verifying…' : 'Verify & Sign In'}
+                    </button>
+
+                    <div className="flex justify-center pt-1">
+                      {otpSent || cooldown > 0 ? (
+                        <button
+                          type="button"
+                          disabled={cooldown > 0 || busy}
+                          onClick={() => void triggerOtpSend(false)}
+                          className="text-xs font-semibold text-sky-700 disabled:text-secondary-ink"
+                        >
+                          {cooldown > 0
+                            ? `Resend code in ${cooldown}s`
+                            : 'Resend 6-digit code'}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            setVerifyMethod('password');
+                            setError(null);
+                          }}
+                          className="text-xs font-semibold text-sky-700 hover:underline"
+                        >
+                          ← Back to Password
+                        </button>
+                      )}
+                    </div>
                   </form>
                 )}
               </div>
             )}
 
             {error ? (
-              <div className="rounded-2xl border border-rose-300 bg-rose-50/90 px-3.5 py-2.5 text-xs font-medium text-rose-800">
-                {error}
+              <div className="space-y-2 rounded-2xl border border-rose-300 bg-rose-50/90 px-3.5 py-2.5 text-xs font-medium text-rose-800">
+                <p>{error}</p>
+                {step === 'verify' && verifyMethod === 'password' && passwordFallbackReady ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void triggerOtpSend(true)}
+                    className="w-full rounded-full bg-rose-700 py-2 text-[11px] font-bold text-white shadow-sm hover:bg-rose-800"
+                  >
+                    Try 6-Digit Email Code Instead →
+                  </button>
+                ) : null}
               </div>
             ) : null}
 
             {infoMessage ? (
-              <div className="rounded-2xl border border-emerald-300 bg-emerald-50/90 px-3.5 py-2.5 text-xs font-medium text-emerald-900">
-                {infoMessage}
+              <div className="space-y-2 rounded-2xl border border-emerald-300 bg-emerald-50/90 px-3.5 py-2.5 text-xs font-medium text-emerald-900">
+                <p>{infoMessage}</p>
+                {step === 'verify' && verifyMethod === 'password' && passwordFallbackReady ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void triggerOtpSend(true)}
+                    className="w-full rounded-full bg-emerald-700 py-2 text-[11px] font-bold text-white shadow-sm hover:bg-emerald-800"
+                  >
+                    Or Sign In with 6-Digit Code →
+                  </button>
+                ) : null}
               </div>
             ) : null}
           </div>

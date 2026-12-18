@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { haversine } from '@core/geo';
+import { DEMO_SHOPS } from '@core/shopsStore';
 import type { LatLng, Shop, ShopOffer } from '@core/types';
 import { fetchNearbyShopOffers } from './api';
 
@@ -8,32 +9,7 @@ export interface NearestShopMatch {
   distanceM: number;
 }
 
-export const SEED_SHOPS: Shop[] = [
-  {
-    id: 'shop-1',
-    name: 'Corner Bean Cafe',
-    offer: '15% off iced coffee while traffic clears',
-    lat: 12.972,
-    lng: 77.5952,
-    radius_m: 1500,
-  },
-  {
-    id: 'shop-2',
-    name: 'Metro Fresh Mart',
-    offer: 'Free bottled water on orders above Rs. 150',
-    lat: 12.975,
-    lng: 77.599,
-    radius_m: 1500,
-  },
-  {
-    id: 'shop-3',
-    name: 'QuickCharge EV & Snacks',
-    offer: 'Rs. 50 off snack combo for FreeFlow commuters',
-    lat: 12.9685,
-    lng: 77.592,
-    radius_m: 1500,
-  },
-];
+export const SEED_SHOPS: Shop[] = DEMO_SHOPS;
 
 /**
  * Pure helper: selects the nearest shop whose radius_m contains userLocation.

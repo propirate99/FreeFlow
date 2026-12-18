@@ -1,21 +1,13 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { SearchIcon } from '../../components/Icons';
 import type { NominatimPlace } from '../../core/types';
-
-interface RawNominatimItem {
-  place_id: number;
-  display_name: string;
-  lat: string;
-  lon: string;
-}
+import { searchNominatimPlaces } from '../../services/geocode/nominatim';
 
 interface DestinationSearchProps {
   selectedDestination: NominatimPlace | null;
   onSelectDestination: (place: NominatimPlace) => void;
   onClearDestination: () => void;
 }
-
-const MIN_INTERVAL_MS = 1000;
 
 export function DestinationSearch({
   selectedDestination,
@@ -28,8 +20,6 @@ export function DestinationSearch({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [hasError, setHasError] = useState(false);
 
-  const lastRequestAtRef = useRef<number>(0);
-
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     const trimmed = query.trim();
@@ -40,58 +30,31 @@ export function DestinationSearch({
       return;
     }
 
-    // Enforce Nominatim policy: max 1 request per second
-    const now = Date.now();
-    const elapsed = now - lastRequestAtRef.current;
-    if (elapsed < MIN_INTERVAL_MS) {
-      setStatusMessage('Please wait 1 second between searches.');
-      setHasError(false);
-      return;
-    }
-
-    lastRequestAtRef.current = now;
     setSearching(true);
     setStatusMessage(null);
     setHasError(false);
 
     try {
-      const baseUrl =
-        import.meta.env.VITE_NOMINATIM_BASE_URL ?? 'https://nominatim.openstreetmap.org';
-      const url = `${baseUrl}/search?format=json&q=${encodeURIComponent(
-        trimmed,
-      )}&limit=5`;
-
-      const response = await fetch(url, {
-        headers: {
-          'Accept-Language': navigator.language || 'en',
-          Accept: 'application/json',
-        },
+      const parsed = await searchNominatimPlaces(trimmed, {
+        enforceCooldownError: true,
       });
-
-      if (!response.ok) {
-        throw new Error(`Search service error (${response.status})`);
-      }
-
-      const data = (await response.json()) as RawNominatimItem[];
-      const parsed: NominatimPlace[] = data.map((item) => ({
-        place_id: item.place_id,
-        display_name: item.display_name,
-        lat: Number(item.lat),
-        lng: Number(item.lon),
-      }));
 
       setResults(parsed);
       if (parsed.length === 0) {
         setStatusMessage(`No destinations found for "${trimmed}". Try a nearby landmark.`);
       }
     } catch (err) {
-      setResults([]);
-      setHasError(true);
-      setStatusMessage(
+      const msg =
         err instanceof Error
           ? err.message
-          : 'Could not reach Nominatim search service.',
-      );
+          : 'Could not reach Nominatim search service.';
+      if (msg.includes('wait 1 second')) {
+        setHasError(false);
+      } else {
+        setResults([]);
+        setHasError(true);
+      }
+      setStatusMessage(msg);
     } finally {
       setSearching(false);
     }
@@ -165,10 +128,10 @@ export function DestinationSearch({
         >
           {results.map((place) => (
             <li key={place.place_id}>
-              <button
+                <button
                 type="button"
                 onClick={() => handlePickPlace(place)}
-                className="text-primary-ink block w-full px-4 py-3 text-left text-xs font-medium transition hover:bg-white/45"
+                className="text-primary-ink flex min-h-[44px] w-full items-center px-4 py-3 text-left text-xs font-medium transition hover:bg-white/25"
               >
                 <span className="line-clamp-2 leading-snug">{place.display_name}</span>
               </button>

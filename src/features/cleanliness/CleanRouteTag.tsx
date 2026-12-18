@@ -128,7 +128,7 @@ export function CleanRouteTag({
   if (!isClean) return null;
 
   return (
-    <span className="ff-badge ff-badge--clean">
+    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
       ✨ Cleaner Route (Zero active waste hotspots)
     </span>
   );

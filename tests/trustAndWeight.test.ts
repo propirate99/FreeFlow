@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAP_CONFIG } from '../src/config/maps';
 import { coarse, neighbourKeys, tileKey, tileOf } from '../src/core/tiles';
 import type { Report } from '../src/core/types';
 import { alertRadiusM, isAhead } from '../src/features/alerts/range';
@@ -6,6 +7,7 @@ import { validateAndClampAssessment } from '../src/features/report/aiValidation'
 import {
   buildAppleMapsUrl,
   buildGoogleMapsUrl,
+  detectPreferredMapsPlatform,
   sampleWaypoints,
 } from '../src/features/routing/mapsHandoff';
 import { reportWeight } from '../src/features/routing/reportWeight';
@@ -98,7 +100,7 @@ describe('Trust-weighted scoring and validation', () => {
     expect(isAhead({ lat: 12.97, lng: 77.59, heading: 180 }, { lat: 12.975, lng: 77.59 })).toBe(false);
   });
 
-  it('samples up to 3 waypoints and builds Google/Apple Maps deep links', () => {
+  it('samples up to 3 waypoints and builds Google/Apple Maps deep links with travel mode', () => {
     const poly = [
       { lat: 12.97, lng: 77.59 },
       { lat: 12.971, lng: 77.591 },
@@ -108,7 +110,18 @@ describe('Trust-weighted scoring and validation', () => {
       { lat: 12.975, lng: 77.595 },
     ];
     expect(sampleWaypoints(poly, 3)).toHaveLength(3);
-    expect(buildGoogleMapsUrl(poly[0], poly[5], poly)).toContain('google.com/maps/dir');
+    const drivingUrl = buildGoogleMapsUrl(poly[0], poly[5], poly);
+    expect(drivingUrl).toContain('google.com/maps/dir');
+    expect(drivingUrl).toContain('travelmode=driving');
+    expect(drivingUrl).toContain('dir_action=navigate');
+
+    const twoWheelerUrl = buildGoogleMapsUrl(poly[0], poly[5], poly, 'two-wheeler');
+    expect(twoWheelerUrl).toContain('travelmode=two-wheeler');
     expect(buildAppleMapsUrl(poly[0], poly[5], poly)).toContain('maps.apple.com');
+
+    expect(detectPreferredMapsPlatform('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)')).toBe('apple');
+    expect(detectPreferredMapsPlatform('Mozilla/5.0 (Linux; Android 15; Pixel 9)')).toBe('google');
+    expect(MAP_CONFIG.tileAttribution).toContain('OpenStreetMap');
+    expect(MAP_CONFIG.osrmBaseUrl).toContain('http');
   });
 });

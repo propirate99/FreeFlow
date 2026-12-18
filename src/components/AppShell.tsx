@@ -442,6 +442,15 @@ export function AppShell({ children }: { children: ReactNode }) {
       {configBanner}
       <main className="mx-auto min-h-screen w-full max-w-[1440px] px-4 pt-4 pb-28 sm:px-6 lg:pl-72 lg:pr-6 lg:pt-5 lg:pb-8">
         {children}
+        <footer className="text-secondary-ink mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-white/40 pt-4 text-[11px]">
+          <span>Educational Prototype • Not an official 112 / municipal dispatch service</span>
+          <div className="flex items-center gap-3">
+            <span>Map &copy; OpenStreetMap contributors</span>
+            <Link to="/privacy" className="font-semibold underline underline-offset-2">
+              DPDP Privacy
+            </Link>
+          </div>
+        </footer>
       </main>
 
       {mobileDock}

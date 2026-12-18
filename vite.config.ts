@@ -8,6 +8,7 @@ function normalizeBasePath(raw?: string): string {
   const defaultBase = process.env.GITHUB_ACTIONS ? "/FreeFlow/" : "/";
   const value = (raw ?? defaultBase).trim();
   if (!value || value === "/") return "/";
+  if (value === "." || value === "./") return "./";
   const withLeading = value.startsWith("/") ? value : `/${value}`;
   return withLeading.endsWith("/") ? withLeading : `${withLeading}/`;
 }
@@ -31,29 +32,29 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       base,
-      scope: base,
+      scope: ".",
       registerType: "autoUpdate",
       includeAssets: ["icons/icon-192.png", "icons/icon-512.png"],
       manifest: {
-        name: "FreeFlow — CivicPulse",
+        name: "FreeFlow — Civic Flow & Dispatch",
         short_name: "FreeFlow",
         description:
-          "Live road alerts, camera reporting & smart blockage-free routing",
-        start_url: base,
-        scope: base,
+          "Live road alerts, camera reporting & smart blockage-free routing (educational prototype)",
+        start_url: ".",
+        scope: ".",
         display: "standalone",
         orientation: "portrait",
         theme_color: "#0f766e",
         background_color: "#eaf3ff",
         icons: [
           {
-            src: `${base}icons/icon-192.png`,
+            src: "icons/icon-192.png",
             sizes: "192x192",
             type: "image/png",
             purpose: "any maskable",
           },
           {
-            src: `${base}icons/icon-512.png`,
+            src: "icons/icon-512.png",
             sizes: "512x512",
             type: "image/png",
             purpose: "any maskable",
@@ -69,6 +70,22 @@ export default defineConfig({
               url.hostname.includes("project-osrm.org") ||
               url.hostname.includes("nominatim.openstreetmap.org"),
             handler: "NetworkOnly",
+          },
+          {
+            urlPattern: ({ url }) =>
+              url.hostname.includes("tile.openstreetmap.org") ||
+              /\/\d+\/\d+\/\d+\.(png|jpg|webp|pbf)$/.test(url.pathname),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "freeflow-map-tiles",
+              expiration: {
+                maxEntries: 250,
+                maxAgeSeconds: 60 * 60 * 24 * 7,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
           },
         ],
       },

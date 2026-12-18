@@ -1,5 +1,18 @@
 import type { LatLng } from '../../core/types';
 
+export type GoogleTravelMode = 'driving' | 'two-wheeler';
+export type MapsPlatform = 'apple' | 'google';
+
+export function detectPreferredMapsPlatform(userAgent?: string): MapsPlatform {
+  const ua =
+    userAgent ??
+    (typeof navigator !== 'undefined' ? navigator.userAgent : '');
+  if (/iPhone|iPad|iPod|Macintosh/i.test(ua)) {
+    return 'apple';
+  }
+  return 'google';
+}
+
 export function sampleWaypoints(
   geometry: readonly LatLng[],
   maxWaypoints = 3,
@@ -20,6 +33,7 @@ export function buildGoogleMapsUrl(
   origin: LatLng,
   destination: LatLng,
   geometry: readonly LatLng[],
+  travelMode: GoogleTravelMode = 'driving',
 ): string {
   const waypoints = sampleWaypoints(geometry, 3)
     .map((p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`)
@@ -29,7 +43,8 @@ export function buildGoogleMapsUrl(
     api: '1',
     origin: `${origin.lat.toFixed(5)},${origin.lng.toFixed(5)}`,
     destination: `${destination.lat.toFixed(5)},${destination.lng.toFixed(5)}`,
-    travelmode: 'driving',
+    travelmode: travelMode,
+    dir_action: 'navigate',
   });
   if (waypoints) {
     params.set('waypoints', waypoints);

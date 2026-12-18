@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>FreeFlow — Redirecting</title>
+    <script>
+      (function () {
+        var path = window.location.pathname;
+        var base = path.indexOf('/FreeFlow/') === 0 || path === '/FreeFlow' ? '/FreeFlow/' : '/';
+        try {
+          sessionStorage.setItem(
+            'ff_spa_redirect',
+            window.location.pathname + window.location.search + window.location.hash
+          );
+        } catch (e) {}
+        window.location.replace(window.location.origin + base);
+      })();
+    </script>
+  </head>
+  <body></body>
+</html>

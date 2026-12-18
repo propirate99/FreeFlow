@@ -371,21 +371,21 @@ export function LiveMapScreen() {
         style={{ paddingTop: 'max(0.65rem, env(safe-area-inset-top))' }}
       >
         {/* Mobile Status Row: FreeFlow Live + Points + Admin + Sign In + Bell */}
-        <div className="pointer-events-auto mb-2 flex items-center justify-between gap-2 lg:hidden">
-          <div className="glass-surface-elevated flex h-10 shrink-0 items-center gap-2 rounded-full px-3">
+        <div className="pointer-events-auto mb-2 flex items-center justify-between gap-1.5 lg:hidden">
+          <div className="glass-surface-elevated flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-3">
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-            <span className="text-primary-ink text-xs font-bold">
+            <span className="text-primary-ink text-xs font-bold whitespace-nowrap">
               FreeFlow
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex min-w-0 items-center gap-1">
             {user ? (
               <button
                 type="button"
                 onClick={() => navigate('/home')}
                 aria-label="Citizen feed and reward points"
-                className="glass-surface-elevated spring-press flex h-10 items-center gap-1 rounded-full px-2.5 text-xs font-bold text-amber-800"
+                className="glass-surface-elevated spring-press text-primary-ink flex min-h-[44px] shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-bold whitespace-nowrap"
               >
                 <span>🪙</span>
                 <span>{user.reward_points || points}</span>
@@ -395,21 +395,21 @@ export function LiveMapScreen() {
                 type="button"
                 onClick={() => navigate('/home')}
                 aria-label="Sign in to view rewards and feed"
-                className="glass-surface-elevated spring-press flex h-10 items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-slate-700"
+                className="glass-surface-elevated spring-press text-primary-ink flex min-h-[44px] shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap"
               >
                 <span aria-hidden="true">🔒</span>
-                <span>Rewards</span>
+                <span className="hidden min-[375px]:inline">Feed</span>
               </button>
             )}
 
             <button
               type="button"
               onClick={() => navigate('/admin')}
-              className="glass-surface-elevated spring-press flex h-10 items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-slate-800"
+              className="glass-surface-elevated spring-press text-primary-ink flex min-h-[44px] shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap"
             >
               <span>Admin</span>
               {isAdminActive ? (
-                <span className="text-[10px] font-bold text-amber-800 tabular-nums">
+                <span className="text-[10px] font-bold text-amber-600 tabular-nums">
                   {formatCountdownMmSs(adminSecondsRemaining)}
                 </span>
               ) : null}
@@ -419,12 +419,12 @@ export function LiveMapScreen() {
               type="button"
               onClick={() => navigate(user ? '/settings' : '/login')}
               aria-label={user ? 'Account settings' : 'Sign in'}
-              className="glass-surface-elevated spring-press flex h-10 items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-sky-700"
+              className="glass-surface-elevated spring-press flex min-h-[44px] shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-sky-600 whitespace-nowrap"
             >
               {user ? (
                 <>
                   <span>{user.avatar_initials}</span>
-                  <span className="text-[10px] text-secondary-ink tabular-nums">
+                  <span className="text-secondary-ink text-[10px] tabular-nums">
                     ⏱{formatDurationCompact(sessionElapsedSeconds)}
                   </span>
                 </>
@@ -437,7 +437,7 @@ export function LiveMapScreen() {
               type="button"
               onClick={() => setNotifOpen(true)}
               aria-label="Open notifications"
-              className="glass-surface-elevated spring-press relative flex h-10 w-10 items-center justify-center rounded-full text-sm"
+              className="glass-surface-elevated spring-press text-primary-ink relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm"
             >
               <span>🔔</span>
               {unreadCount > 0 ? (
@@ -452,42 +452,42 @@ export function LiveMapScreen() {
         {/* Desktop Compact Nav Bar */}
         <div className="pointer-events-auto mb-2 hidden items-center justify-between gap-2 lg:flex">
           <div className="glass-surface-elevated flex items-center gap-0.5 rounded-full p-1">
-            <span className="flex items-center gap-1.5 px-2.5 text-xs font-bold text-slate-900">
+            <span className="text-primary-ink flex items-center gap-1.5 px-2.5 text-xs font-bold">
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
               FreeFlow
             </span>
             <button
               type="button"
               onClick={() => navigate('/home')}
-              className="rounded-full px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
+              className="text-primary-ink rounded-full px-2.5 py-1 text-xs font-semibold hover:bg-white/25"
             >
               {!user ? '🔒 ' : ''}Feed{user ? ` (${user.reward_points || points})` : ''}
             </button>
             <button
               type="button"
               onClick={() => navigate('/offers')}
-              className="rounded-full px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
+              className="text-primary-ink rounded-full px-2.5 py-1 text-xs font-semibold hover:bg-white/25"
             >
               {!user ? '🔒 ' : ''}Offers
             </button>
             <button
               type="button"
               onClick={() => navigate('/activity')}
-              className="rounded-full px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
+              className="text-primary-ink rounded-full px-2.5 py-1 text-xs font-semibold hover:bg-white/25"
             >
               {!user ? '🔒 ' : ''}Activity
             </button>
             <button
               type="button"
               onClick={() => navigate('/admin')}
-              className="rounded-full px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
+              className="text-primary-ink rounded-full px-2.5 py-1 text-xs font-semibold hover:bg-white/25"
             >
               Admin{isAdminActive ? ` (${formatCountdownMmSs(adminSecondsRemaining)})` : ''}
             </button>
             <button
               type="button"
               onClick={() => navigate('/settings')}
-              className="rounded-full px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
+              className="text-primary-ink rounded-full px-2.5 py-1 text-xs font-semibold hover:bg-white/25"
             >
               {!user ? '🔒 ' : ''}Settings
             </button>
@@ -495,7 +495,7 @@ export function LiveMapScreen() {
               <button
                 type="button"
                 onClick={() => void signOut().then(() => navigate('/login', { replace: true }))}
-                className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-500/15"
+                className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-500/15"
               >
                 <LogoutIcon className="h-3.5 w-3.5" />
                 <span>Sign Out</span>
@@ -504,7 +504,7 @@ export function LiveMapScreen() {
               <button
                 type="button"
                 onClick={() => navigate('/login')}
-                className="inline-flex items-center gap-1 rounded-full bg-sky-600/15 px-3 py-1 text-xs font-bold text-sky-800 hover:bg-sky-600/25"
+                className="inline-flex items-center gap-1 rounded-full bg-sky-600/15 px-3 py-1 text-xs font-bold text-sky-600 hover:bg-sky-600/25"
               >
                 <span>Sign In</span>
               </button>
@@ -515,7 +515,7 @@ export function LiveMapScreen() {
             {user ? (
               <div
                 title="Live active session time"
-                className="glass-surface-elevated hidden h-9 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold text-slate-800 xl:flex tabular-nums"
+                className="glass-surface-elevated text-primary-ink hidden h-9 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold xl:flex tabular-nums"
               >
                 <span>⏱</span>
                 <span>{formatDurationCompact(sessionElapsedSeconds)}</span>
@@ -526,7 +526,7 @@ export function LiveMapScreen() {
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label="Quick search command bar"
-              className="glass-surface-elevated spring-press hidden h-9 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold text-slate-700 xl:flex"
+              className="glass-surface-elevated spring-press text-secondary-ink hidden h-9 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold xl:flex"
             >
               ⌘K
             </button>
@@ -535,7 +535,7 @@ export function LiveMapScreen() {
               type="button"
               onClick={() => setNotifOpen(true)}
               aria-label="Open notifications"
-              className="glass-surface-elevated spring-press relative flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-slate-800"
+              className="glass-surface-elevated spring-press text-primary-ink relative flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold"
             >
               <span>🔔</span>
               <span>Alerts</span>
@@ -715,6 +715,15 @@ export function LiveMapScreen() {
               ])
             }
           />
+        </div>
+      ) : null}
+
+      {/* Educational Prototype Disclaimer Pill when no bottom sheet is obscuring it */}
+      {!selectedReport && !(destination && scoredRoutes.length > 0) && !nearbyPromptCandidate ? (
+        <div className="pointer-events-none fixed bottom-[84px] left-3 z-20 hidden sm:block lg:bottom-3">
+          <div className="glass-surface text-secondary-ink rounded-full px-3 py-1 text-[10px] font-medium">
+            Educational Prototype • Not emergency dispatch
+          </div>
         </div>
       ) : null}
 

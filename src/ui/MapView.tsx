@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import 'leaflet/dist/leaflet.css';
 import { MapContainer, TileLayer, useMap } from 'react-leaflet';
+import { MAP_CONFIG } from '../config/maps';
 import type { LatLng } from '../core/types';
 
 export const DEMO_FALLBACK_CENTER: LatLng = {
@@ -59,11 +60,8 @@ export function MapView({
         className="relative z-0 isolate h-full w-full"
       >
         <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          url={
-            import.meta.env.VITE_MAP_TILE_URL ??
-            'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
-          }
+          attribution={MAP_CONFIG.tileAttribution}
+          url={MAP_CONFIG.tileUrl}
         />
         <MapCenterSync
           center={center}

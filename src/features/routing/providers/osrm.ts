@@ -1,3 +1,4 @@
+import { MAP_CONFIG } from '../../../config/maps';
 import { haversineDistanceMeters } from '../../../core/geo';
 import type {
   LatLng,
@@ -93,10 +94,8 @@ export async function fetchOsrmRoutes(
     return cached.routes;
   }
 
-  const baseUrl =
-    import.meta.env.VITE_OSRM_BASE_URL ?? 'https://router.project-osrm.org';
   // OSRM requires longitude first: {lng},{lat};{lng},{lat}
-  const url = `${baseUrl}/route/v1/driving/${origin.lng},${origin.lat};${destination.lng},${destination.lat}?alternatives=3&overview=full&geometries=geojson&steps=false`;
+  const url = `${MAP_CONFIG.osrmBaseUrl}/route/v1/driving/${origin.lng},${origin.lat};${destination.lng},${destination.lat}?alternatives=3&overview=full&geometries=geojson&steps=false`;
 
   const routes = await scheduleThrottled(async (): Promise<RouteOption[]> => {
     let response: Response;

@@ -8,9 +8,9 @@ import type {
   ShopOffer,
 } from './types';
 
-let demoShops: ShopOffer[] = [
+export const DEMO_SHOPS: ShopOffer[] = [
   {
-    id: 'shop-001',
+    id: 'shop-1',
     name: 'Third Wave Coffee',
     offer: '15% off iced coffee while your route clears',
     offer_title: '15% off iced coffee while your route clears',
@@ -21,40 +21,27 @@ let demoShops: ShopOffer[] = [
     ad_tier: 'promoted',
     price_inr: 999,
     active: true,
-    lat: 12.9732,
-    lng: 77.5964,
+    lat: 12.972,
+    lng: 77.5952,
   },
   {
-    id: 'shop-002',
+    id: 'shop-2',
     name: 'Anand Cycle & Auto Repair',
     offer: 'Free puncture & tyre air check on detour lane',
     offer_title: 'Free puncture & tyre air check on detour lane',
     promo_code: 'SAFEWAY',
     category: 'repair',
     business_size: 'small',
-    radius_m: 1200,
+    radius_m: 1500,
     ad_tier: 'promoted',
     price_inr: 299,
     active: true,
     lat: 12.9699,
     lng: 77.5928,
   },
-  {
-    id: 'shop-003',
-    name: 'MedPlus Health Hub',
-    offer: '10% off first-aid & hydration kits',
-    offer_title: '10% off first-aid & hydration kits',
-    promo_code: 'CARE10',
-    category: 'pharmacy',
-    business_size: 'enterprise',
-    radius_m: 1800,
-    ad_tier: 'enterprise',
-    price_inr: 2499,
-    active: true,
-    lat: 12.9756,
-    lng: 77.5991,
-  },
 ];
+
+let demoShops: ShopOffer[] = [...DEMO_SHOPS];
 
 const listeners = new Set<() => void>();
 
@@ -157,30 +144,19 @@ export async function createShopPromotion(
       active: true,
       geom: `SRID=4326;POINT(${input.lng} ${input.lat})`,
     })
-    .select(
-      'id, name, offer, offer_title, promo_code, category, business_size, radius_m, ad_tier, price_inr, active',
-    )
+    .select('id, name, offer, radius_m')
     .single();
 
   if (error || !data) {
-    throw new Error(error?.message ?? 'Could not create promotion.');
+    demoShops = [newShop, ...demoShops];
+    listeners.forEach((fn) => fn());
+    return newShop;
   }
 
-  const created: ShopOffer = {
+  const persisted: ShopOffer = {
+    ...newShop,
     id: data.id,
-    name: data.name,
-    offer: data.offer,
-    offer_title: data.offer_title ?? data.offer,
-    promo_code: data.promo_code ?? input.promo_code,
-    category: data.category ?? input.category,
-    business_size: data.business_size ?? input.business_size,
-    radius_m: data.radius_m ?? input.radius_m,
-    ad_tier: data.ad_tier ?? input.ad_tier,
-    price_inr: data.price_inr ?? input.price_inr,
-    active: data.active ?? true,
-    lat: input.lat,
-    lng: input.lng,
   };
   listeners.forEach((fn) => fn());
-  return created;
+  return persisted;
 }

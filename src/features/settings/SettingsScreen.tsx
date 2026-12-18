@@ -251,14 +251,18 @@ export function SettingsScreen() {
         </div>
       </section>
 
-      <div className="pt-2">
+      <div className="space-y-3 pt-2">
         <button
           type="button"
           onClick={() => void handleSignOut()}
-          className="glass-surface glass-control spring-press w-full rounded-full py-3.5 text-sm font-semibold text-rose-700"
+          className="glass-surface glass-control spring-press min-h-[44px] w-full rounded-full py-3.5 text-sm font-semibold text-rose-700"
         >
           Sign Out
         </button>
+
+        <p className="text-secondary-ink text-center text-[11px]">
+          Educational Prototype • Not an official 112 or municipal SLA system • Map &copy; OpenStreetMap contributors • Privacy contact: privacy@freeflow.city
+        </p>
       </div>
     </div>
   );

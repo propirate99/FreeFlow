@@ -394,6 +394,10 @@ export function LoginScreen() {
             </Link>
           </div>
         </div>
+
+        <p className="text-secondary-ink mt-3 text-center text-[10.5px]">
+          Educational Prototype • Not an official emergency dispatch service • Map &copy; OpenStreetMap contributors
+        </p>
       </section>
     </main>
   );

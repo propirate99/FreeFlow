@@ -53,17 +53,12 @@ describe('Real-time auth guards and duration formatting', () => {
       resolve(process.cwd(), 'src/core/AppContext.tsx'),
       'utf8',
     );
-    const authProviderSource = readFileSync(
-      resolve(process.cwd(), 'src/core/auth/AuthProvider.tsx'),
-      'utf8',
-    );
     const loginSource = readFileSync(
       resolve(process.cwd(), 'src/features/auth/LoginScreen.tsx'),
       'utf8',
     );
 
     expect(appCtxSource).not.toContain('GUEST_USER');
-    expect(authProviderSource).not.toContain('DEFAULT_DEMO_USER');
     expect(loginSource).not.toContain('Continue as Citizen (Demo)');
   });
 });

@@ -14,7 +14,6 @@ export function registerRoutingFeature() {
 }
 
 export { DestinationSearch };
-export { EmergencyToggle } from './EmergencyToggle';
 export { RouteLayer } from './RouteLayer';
 export { RouteSummary } from './RouteSummary';
 export { pickBest, pickEmergency, scoreRoutes } from './routeScorer';

@@ -78,6 +78,7 @@ export function useReportSubmit({
         user_lanes_blocked: userLanesBlocked,
         image_hash: imageHash,
         client_id: getClientId(),
+        user_id: userId ?? null,
       });
 
       setResult(saved);

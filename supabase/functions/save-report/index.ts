@@ -26,9 +26,12 @@ interface SaveReportRequest {
   user_lanes_blocked?: LanesBlocked;
   image_hash?: string;
   client_id?: string;
+  user_id?: string | null;
   mock_fake?: boolean;
   mimeType?: string;
 }
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function processReportInBackground(params: {
   reportId: string;
@@ -249,6 +252,22 @@ Deno.serve(async (req: Request) => {
 
     const supabase = createServiceClient();
 
+    // Resolve authenticated Supabase user from JWT if present (never spoofed by payload alone if JWT differs)
+    let resolvedUserId: string | null = null;
+    const authHeader = req.headers.get('Authorization') ?? '';
+    if (authHeader.startsWith('Bearer ')) {
+      const token = authHeader.slice(7).trim();
+      if (token && token.split('.').length === 3) {
+        const { data: authData } = await supabase.auth.getUser(token);
+        if (authData.user?.id) {
+          resolvedUserId = authData.user.id;
+        }
+      }
+    }
+    if (!resolvedUserId && typeof payload.user_id === 'string' && UUID_REGEX.test(payload.user_id)) {
+      resolvedUserId = payload.user_id;
+    }
+
     const { data: existingHash } = await supabase
       .from('reports')
       .select('id')
@@ -284,6 +303,7 @@ Deno.serve(async (req: Request) => {
     const { data: savedRow, error: saveErr } = await supabase
       .from('reports')
       .insert({
+        user_id: resolvedUserId,
         image_url,
         geom: `SRID=4326;POINT(${lng} ${lat})`,
         gps_accuracy: accuracy,

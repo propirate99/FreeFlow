@@ -1,12 +1,24 @@
-import { useState, type FormEvent, type MouseEvent } from 'react';
-import { useNavigate } from 'react-router';
-import { AppleLogoIcon, GoogleLogoIcon, LogoutIcon } from '../../components/Icons';
+import { useEffect, useState, type FormEvent, type MouseEvent } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router';
+import {
+  AppleLogoIcon,
+  FreeFlowMark,
+  GoogleLogoIcon,
+  LogoutIcon,
+} from '../../components/Icons';
 import { useApp } from '../../core/AppContext';
-import type { AccountRole } from '../../core/types';
+import { formatCountdownMmSs } from '../../core/formatDuration';
+import { isSupabaseConfigured } from '../../core/supabase';
+
+type AuthTab = 'user' | 'admin';
+type EmailMode = 'signin' | 'signup';
 
 function updateSheenOrigin(event: MouseEvent<HTMLElement>): void {
   const el = event.currentTarget;
-  if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
     return;
   }
   const rect = el.getBoundingClientRect();
@@ -19,37 +31,85 @@ function updateSheenOrigin(event: MouseEvent<HTMLElement>): void {
 
 export function LoginScreen() {
   const navigate = useNavigate();
-  const { user, isAuthenticated, signInWithProvider, signOut } = useApp();
+  const [searchParams] = useSearchParams();
+  const {
+    user,
+    isAdminActive,
+    adminSecondsRemaining,
+    signInWithEmail,
+    signUpWithEmail,
+    signInWithProvider,
+    signOut,
+    startAdminDemo,
+    endAdminDemo,
+  } = useApp();
 
-  const [role, setRole] = useState<AccountRole>(user.role ?? 'user');
+  const initialTab: AuthTab = searchParams.get('tab') === 'admin' ? 'admin' : 'user';
+  const rawNext = searchParams.get('next') || '/';
+  const nextPath = rawNext.startsWith('/') ? rawNext : '/';
+  const cameFromLockedFeature = searchParams.get('locked') === '1';
+
+  const [tab, setTab] = useState<AuthTab>(initialTab);
+  const [emailMode, setEmailMode] = useState<EmailMode>('signin');
+  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
-  const [busyMethod, setBusyMethod] = useState<'apple' | 'google' | 'credentials' | null>(null);
-  const [legalTopic, setLegalTopic] = useState<'terms' | 'privacy' | null>(null);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
-  const destinationForRole = (targetRole: AccountRole): string =>
-    targetRole === 'admin' ? '/admin' : '/user';
+  // If real user is already signed in on Citizen tab, redirect straight to requested destination
+  useEffect(() => {
+    if (tab === 'user' && user) {
+      navigate(nextPath === '/login' ? '/' : nextPath, { replace: true });
+    }
+  }, [tab, user, nextPath, navigate]);
 
-  const handleLogin = async (method: 'apple' | 'google' | 'credentials') => {
-    setBusyMethod(method);
+  const handleEmailSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    setInfoMessage(null);
+    setBusy(true);
     try {
-      const signedInUser = await signInWithProvider(
-        method,
-        role,
-        email.trim() ? { email: email.trim() } : undefined,
-      );
-      navigate(destinationForRole(signedInUser.role), { replace: true });
+      if (emailMode === 'signin') {
+        await signInWithEmail(email.trim(), password);
+        navigate(nextPath === '/login' ? '/' : nextPath, { replace: true });
+      } else {
+        const outcome = await signUpWithEmail(email.trim(), password, fullName);
+        if (outcome === 'signed_in') {
+          navigate(nextPath === '/login' ? '/' : nextPath, { replace: true });
+        } else {
+          setInfoMessage(
+            'Account created! Check your inbox to verify your email, then sign in.',
+          );
+        }
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Authentication failed.');
     } finally {
-      setBusyMethod(null);
+      setBusy(false);
     }
   };
 
-  const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    void handleLogin('credentials');
+  const handleOAuth = async (provider: 'apple' | 'google') => {
+    setError(null);
+    setInfoMessage(null);
+    setBusy(true);
+    try {
+      await signInWithProvider(provider);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'OAuth sign-in failed.');
+      setBusy(false);
+    }
   };
 
-  const handleLogoutCurrent = async () => {
-    await signOut();
+  const handleAdminDemoEnter = () => {
+    startAdminDemo();
+    const adminTarget =
+      nextPath.startsWith('/admin') || nextPath.startsWith('/freeflow/admin')
+        ? nextPath
+        : '/admin';
+    navigate(adminTarget, { replace: true });
   };
 
   return (
@@ -66,216 +126,274 @@ export function LoginScreen() {
       </div>
 
       <section
-        className="ff-login-card"
+        className="ff-login-card text-left"
         aria-labelledby="ff-login-title"
         onMouseMove={updateSheenOrigin}
       >
-        <div className="ff-login-badge" aria-hidden="true">
-          <svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="ff-login-mark" x1="4" y1="8" x2="28" y2="24" gradientUnits="userSpaceOnUse">
-                <stop offset="0" stopColor="#2f6bff" />
-                <stop offset="1" stopColor="#7c5cff" />
-              </linearGradient>
-            </defs>
-            <path
-              d="M4 12c3.5-6 8-6 12 0s8.5 6 12 0"
-              stroke="url(#ff-login-mark)"
-              strokeWidth="3"
-              strokeLinecap="round"
-            />
-            <path
-              d="M4 21c3.5-6 8-6 12 0s8.5 6 12 0"
-              stroke="url(#ff-login-mark)"
-              strokeWidth="3"
-              strokeLinecap="round"
-              opacity=".5"
-            />
-          </svg>
+        {/* Header */}
+        <div className="flex flex-col items-center text-center">
+          <FreeFlowMark className="h-14 w-14 shadow-lg" />
+          <h1 id="ff-login-title" className="text-primary-ink mt-4 text-3xl font-bold tracking-tight">
+            FreeFlow
+          </h1>
+          <p className="text-secondary-ink mt-1 text-xs leading-relaxed">
+            {cameFromLockedFeature
+              ? 'Sign in with your account to unlock Camera Snap, Settings & Rewards.'
+              : 'Real-time citizen authentication • Live Map & Alerts stay open.'}
+          </p>
         </div>
 
-        <h1 id="ff-login-title" className="text-primary-ink text-[36px] font-semibold leading-tight tracking-tight sm:text-[40px]">
-          FreeFlow
-        </h1>
-        <p className="text-secondary-ink mt-1.5 text-sm font-medium sm:text-base">
-          Sign in to continue
-        </p>
+        {/* Locked Feature Notice */}
+        {cameFromLockedFeature && tab === 'user' ? (
+          <div className="mt-4 rounded-2xl border border-sky-300/80 bg-sky-50/85 px-3.5 py-2.5 text-center text-xs font-semibold text-sky-900">
+            🔒 Sign in required for{' '}
+            <span className="font-bold">{nextPath.split('?')[0]}</span> — Map &amp; 🔔 remain unlocked.
+          </div>
+        ) : null}
 
-        {isAuthenticated ? (
-          <div className="glass-control mt-4 flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2 text-left text-xs">
+        {/* Active Session Pill (if signed in & visiting /login?tab=admin) */}
+        {user ? (
+          <div className="glass-control mt-4 flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2 text-xs">
             <div className="min-w-0">
               <p className="text-primary-ink truncate font-semibold">
-                Signed in as {user.name} ({user.role === 'admin' ? 'Admin' : 'User'})
+                Signed in as {user.full_name}
+              </p>
+              <p className="text-secondary-ink truncate text-[11px]">{user.email}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              title="Sign out"
+              aria-label="Sign out current user"
+              className="glass-control flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-rose-700"
+            >
+              <LogoutIcon className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ) : null}
+
+        {/* Citizen Real DB Auth vs Admin Demo Tab Switcher */}
+        <div
+          className="glass-control mt-5 grid grid-cols-2 rounded-full p-1"
+          role="tablist"
+          aria-label="Login mode"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'user'}
+            onClick={() => {
+              setTab('user');
+              setError(null);
+            }}
+            className={`rounded-full py-2 text-xs font-bold transition ${
+              tab === 'user'
+                ? 'bg-white/90 text-slate-900 shadow-sm'
+                : 'text-secondary-ink hover:text-primary-ink'
+            }`}
+          >
+            Citizen Login
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'admin'}
+            onClick={() => {
+              setTab('admin');
+              setError(null);
+            }}
+            className={`rounded-full py-2 text-xs font-bold transition ${
+              tab === 'admin'
+                ? 'bg-white/90 text-slate-900 shadow-sm'
+                : 'text-secondary-ink hover:text-primary-ink'
+            }`}
+          >
+            Admin Demo
+          </button>
+        </div>
+
+        {tab === 'user' ? (
+          <div className="mt-5 space-y-4">
+            {!isSupabaseConfigured ? (
+              <div className="rounded-2xl border border-amber-300 bg-amber-50/90 px-4 py-3 text-xs font-medium text-amber-950">
+                Real-time Auth requires <code>VITE_SUPABASE_URL</code> and{' '}
+                <code>VITE_SUPABASE_ANON_KEY</code>. Map &amp; Notifications remain open
+                publicly below.
+              </div>
+            ) : null}
+
+            {/* Real Email + Password Form connected to Supabase Auth & public.profiles */}
+            <form onSubmit={(e) => void handleEmailSubmit(e)} className="space-y-2.5">
+              <div className="flex items-center justify-between px-1 text-xs">
+                <span className="text-primary-ink font-semibold">
+                  {emailMode === 'signin' ? 'Sign in with Email' : 'Create Citizen Account'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmailMode((m) => (m === 'signin' ? 'signup' : 'signin'));
+                    setError(null);
+                    setInfoMessage(null);
+                  }}
+                  className="font-semibold text-sky-700 hover:underline"
+                >
+                  {emailMode === 'signin' ? 'New here? Sign up' : 'Have an account? Sign in'}
+                </button>
+              </div>
+
+              {emailMode === 'signup' ? (
+                <input
+                  type="text"
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Full name"
+                  aria-label="Full name"
+                  className="glass-control text-primary-ink w-full rounded-full px-4 py-3 text-sm outline-none"
+                />
+              ) : null}
+
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Email address"
+                aria-label="Email address"
+                autoComplete="email"
+                className="glass-control text-primary-ink w-full rounded-full px-4 py-3 text-sm outline-none"
+              />
+
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Password (min 6 chars)"
+                aria-label="Password"
+                autoComplete={
+                  emailMode === 'signin' ? 'current-password' : 'new-password'
+                }
+                className="glass-control text-primary-ink w-full rounded-full px-4 py-3 text-sm outline-none"
+              />
+
+              {error ? (
+                <div className="rounded-2xl border border-rose-300 bg-rose-50/90 px-3.5 py-2.5 text-xs font-medium text-rose-800">
+                  {error}
+                </div>
+              ) : null}
+
+              {infoMessage ? (
+                <div className="rounded-2xl border border-emerald-300 bg-emerald-50/90 px-3.5 py-2.5 text-xs font-medium text-emerald-900">
+                  {infoMessage}
+                </div>
+              ) : null}
+
+              <button
+                type="submit"
+                disabled={busy || !isSupabaseConfigured}
+                className="spring-press w-full rounded-full bg-gradient-to-r from-sky-600 to-blue-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-sky-600/25 disabled:opacity-50"
+              >
+                {busy
+                  ? 'Connecting…'
+                  : emailMode === 'signin'
+                    ? 'Sign In'
+                    : 'Create Real Account'}
+              </button>
+            </form>
+
+            <div className="flex items-center gap-3 text-[11px] font-medium text-secondary-ink">
+              <span className="h-px flex-1 bg-white/60" />
+              <span>or</span>
+              <span className="h-px flex-1 bg-white/60" />
+            </div>
+
+            {/* Real Supabase OAuth Buttons (Zero Guest/Demo User Bypass) */}
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                disabled={busy || !isSupabaseConfigured}
+                onMouseMove={updateSheenOrigin}
+                onClick={() => void handleOAuth('apple')}
+                className="ff-login-btn ff-login-btn--apple disabled:opacity-50"
+              >
+                <AppleLogoIcon className="h-4 w-4" />
+                <span>Continue with Apple</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={busy || !isSupabaseConfigured}
+                onMouseMove={updateSheenOrigin}
+                onClick={() => void handleOAuth('google')}
+                className="ff-login-btn ff-login-btn--google disabled:opacity-50"
+              >
+                <GoogleLogoIcon className="h-4 w-4" />
+                <span>Continue with Google</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          /* Admin Demo Tab — ONLY demo login permitted */
+          <div className="mt-5 space-y-4">
+            <div className="glass-control rounded-3xl p-4 text-left">
+              <span className="inline-block rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[10px] font-bold uppercase text-amber-900">
+                Municipality Demo Mode • 30 Min
+              </span>
+              <h2 className="text-primary-ink mt-2 text-sm font-bold">
+                Municipal Dispatch &amp; Cluster Console
+              </h2>
+              <p className="text-secondary-ink mt-1 text-xs leading-relaxed">
+                Starts a timed 30-minute admin demo session to inspect cluster maps,
+                assign departments, and verify before/after clearances.
               </p>
             </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => navigate(destinationForRole(user.role))}
-                className="rounded-full bg-sky-600 px-3 py-1 text-[11px] font-semibold text-white"
-              >
-                Open
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleLogoutCurrent()}
-                title="Log out"
-                aria-label="Log out current session"
-                className="glass-control flex h-7 w-7 items-center justify-center rounded-full text-rose-700"
-              >
-                <LogoutIcon className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
-        ) : null}
 
-        {/* Role Selector (Citizen User vs Administrator) */}
-        <div className="mt-5">
-          <div
-            role="radiogroup"
-            aria-label="Sign-in role"
-            className="glass-control grid grid-cols-2 gap-1 rounded-full p-1"
-          >
-            {([
-              { id: 'user', label: 'Citizen User' },
-              { id: 'admin', label: 'Administrator' },
-            ] as const).map((item) => {
-              const selected = role === item.id;
-              return (
+            {isAdminActive ? (
+              <div className="space-y-2">
                 <button
-                  key={item.id}
                   type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => setRole(item.id)}
-                  className={`rounded-full px-3 py-2 text-xs font-semibold transition ${
-                    selected
-                      ? 'bg-white/90 text-slate-900 shadow-sm'
-                      : 'text-secondary-ink hover:text-primary-ink'
-                  }`}
+                  onClick={() => navigate('/admin', { replace: true })}
+                  className="spring-press w-full rounded-full bg-[#1C1C1E] py-3.5 text-sm font-bold text-white shadow-lg"
                 >
-                  {item.label}
+                  Open Admin Console ({formatCountdownMmSs(adminSecondsRemaining)} left)
                 </button>
-              );
-            })}
-          </div>
-          <p className="text-secondary-ink mt-2 text-[11.5px]">
-            {role === 'admin'
-              ? 'Opens Admin Dashboard (Vishnu G · Overview & Civic Dispatch)'
-              : 'Opens Citizen Portal (Live Map, Safe Routes & Camera Report)'}
-          </p>
-        </div>
-
-        {/* Social SSO Buttons (Apple & Google) */}
-        <div className="mt-5 flex flex-col gap-3">
-          <button
-            type="button"
-            disabled={busyMethod !== null}
-            onMouseMove={updateSheenOrigin}
-            onClick={() => void handleLogin('apple')}
-            className="ff-login-btn ff-login-btn--apple disabled:opacity-60"
-          >
-            <AppleLogoIcon className="h-5 w-5" />
-            <span>
-              {busyMethod === 'apple'
-                ? 'Signing in…'
-                : `Continue with Apple as ${role === 'admin' ? 'Admin' : 'User'}`}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            disabled={busyMethod !== null}
-            onMouseMove={updateSheenOrigin}
-            onClick={() => void handleLogin('google')}
-            className="ff-login-btn ff-login-btn--google disabled:opacity-60"
-          >
-            <GoogleLogoIcon className="h-5 w-5" />
-            <span>
-              {busyMethod === 'google'
-                ? 'Signing in…'
-                : `Continue with Google as ${role === 'admin' ? 'Admin' : 'User'}`}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            disabled={busyMethod !== null}
-            onClick={() => navigate('/', { replace: true })}
-            className="glass-control spring-press text-primary-ink min-h-[44px] w-full rounded-full px-4 py-2.5 text-xs font-semibold transition hover:bg-white/60"
-          >
-            Continue as Citizen (Demo) → Live Map
-          </button>
-        </div>
-
-        {/* Optional Email Form Sign-In */}
-        <form onSubmit={handleFormSubmit} className="mt-5 space-y-2.5 border-t border-white/40 pt-4">
-          <div className="flex items-center gap-2">
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder={role === 'admin' ? 'vishnu.g@freeflow.city' : 'citizen@freeflow.city'}
-              aria-label="Work or personal email"
-              className="glass-control text-primary-ink placeholder:text-secondary-ink min-w-0 flex-1 rounded-full px-4 py-2 text-xs outline-none"
-            />
-            <button
-              type="submit"
-              disabled={busyMethod !== null}
-              className="spring-press shrink-0 rounded-full bg-sky-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-sky-700 disabled:opacity-60"
-            >
-              {busyMethod === 'credentials' ? 'Entering…' : 'Sign In'}
-            </button>
-          </div>
-        </form>
-
-        <footer className="mt-5">
-          <p className="text-secondary-ink text-xs leading-relaxed">
-            By continuing, you agree to our{' '}
-            <button
-              type="button"
-              onClick={() => setLegalTopic('terms')}
-              className="text-primary-ink font-medium underline underline-offset-2"
-            >
-              Terms of Service
-            </button>{' '}
-            and{' '}
-            <button
-              type="button"
-              onClick={() => setLegalTopic('privacy')}
-              className="text-primary-ink font-medium underline underline-offset-2"
-            >
-              Privacy Policy
-            </button>
-            .
-          </p>
-        </footer>
-
-        {legalTopic ? (
-          <div
-            role="dialog"
-            aria-label={legalTopic === 'terms' ? 'Terms of Service' : 'Privacy Policy'}
-            className="glass-surface-elevated mt-4 rounded-2xl p-4 text-left text-xs shadow-lg"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-primary-ink font-bold">
-                {legalTopic === 'terms' ? 'Terms of Service' : 'Privacy Policy'}
-              </h2>
+                <button
+                  type="button"
+                  onClick={endAdminDemo}
+                  className="glass-control spring-press w-full rounded-full py-2.5 text-xs font-semibold text-rose-700"
+                >
+                  End Admin Demo
+                </button>
+              </div>
+            ) : (
               <button
                 type="button"
-                onClick={() => setLegalTopic(null)}
-                className="glass-control rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                onClick={handleAdminDemoEnter}
+                className="spring-press w-full rounded-full bg-[#1C1C1E] py-3.5 text-sm font-bold text-white shadow-lg"
               >
-                Close
+                Start Timed Admin Demo (30 min)
               </button>
-            </div>
-            <p className="text-secondary-ink mt-2 leading-relaxed">
-              {legalTopic === 'terms'
-                ? 'FreeFlow routes live citizen road-blockage and cleanliness captures to municipal responders. Only capture live scenes in public corridors.'
-                : 'GPS coordinates and live camera captures are scoped strictly to incident routing. Faces and license plates should not be targeted.'}
-            </p>
+            )}
           </div>
-        ) : null}
+        )}
+
+        <div className="mt-6 flex items-center justify-between border-t border-white/40 pt-4 text-xs">
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="font-semibold text-sky-700 hover:underline"
+          >
+            ← Back to Public Map
+          </button>
+          <div className="flex items-center gap-3 text-[11px] text-secondary-ink">
+            <span>Map &amp; 🔔 unlocked</span>
+            <Link to="/privacy" className="font-semibold underline underline-offset-2">
+              Privacy
+            </Link>
+          </div>
+        </div>
       </section>
     </main>
   );

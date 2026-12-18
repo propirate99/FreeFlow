@@ -56,8 +56,19 @@ export interface LatLng {
 
 export interface UserProfile {
   id: string;
-  role: UserRole;
-  home_area?: string;
+  email: string;
+  full_name: string;
+  avatar_initials: string;
+  provider: string;
+  reward_points: number;
+  verified_reports_count: number;
+  total_active_seconds: number;
+  last_seen_at: string;
+}
+
+export interface AdminDemoSession {
+  active: boolean;
+  expiresAt: number; // epoch ms (30 min timed session)
 }
 
 export interface CivicReport {
@@ -97,6 +108,7 @@ export interface CategoryItem {
 
 export type Report = {
   id: string;
+  user_id?: string | null;
   image_url: string;
   after_image_url?: string | null;
   image_hash?: string | null;
@@ -384,6 +396,63 @@ export type Database = {
         };
         Relationships: [];
       };
+      profiles: {
+        Row: {
+          id: string;
+          email: string | null;
+          full_name: string | null;
+          avatar_initials: string;
+          provider: string;
+          reward_points: number;
+          verified_reports_count: number;
+          total_active_seconds: number;
+          last_seen_at: string;
+          created_at: string;
+        };
+        Insert: {
+          id: string;
+          email?: string | null;
+          full_name?: string | null;
+          avatar_initials?: string;
+          provider?: string;
+          reward_points?: number;
+          verified_reports_count?: number;
+          total_active_seconds?: number;
+          last_seen_at?: string;
+        };
+        Update: {
+          email?: string | null;
+          full_name?: string | null;
+          avatar_initials?: string;
+          provider?: string;
+          reward_points?: number;
+          verified_reports_count?: number;
+          total_active_seconds?: number;
+          last_seen_at?: string;
+        };
+        Relationships: [];
+      };
+      user_sessions: {
+        Row: {
+          id: string;
+          user_id: string;
+          started_at: string;
+          last_active_at: string;
+          duration_seconds: number;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          started_at?: string;
+          last_active_at?: string;
+          duration_seconds?: number;
+        };
+        Update: {
+          last_active_at?: string;
+          duration_seconds?: number;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       reports_view: {
@@ -439,6 +508,13 @@ export type Database = {
       delete_my_data: {
         Args: {
           p_client_id: string;
+        };
+        Returns: undefined;
+      };
+      record_session_heartbeat: {
+        Args: {
+          p_session_id: string;
+          p_delta_seconds?: number;
         };
         Returns: undefined;
       };
@@ -574,6 +650,7 @@ export interface SubmitReportInput {
   user_lanes_blocked?: LanesBlocked;
   image_hash?: string;
   client_id?: string;
+  user_id?: string | null;
 }
 
 export interface FeatureNavItem {
@@ -623,15 +700,4 @@ export interface AppPreferences {
   slaEscalations: boolean;
   preciseGpsTelemetry: boolean;
   anonymousReporting: boolean;
-}
-
-export type AccountRole = 'admin' | 'user';
-
-export interface AuthUser {
-  id: string;
-  name: string;
-  email: string;
-  provider: 'apple' | 'google' | 'credentials' | 'guest';
-  role: AccountRole;
-  avatarInitials: string;
 }

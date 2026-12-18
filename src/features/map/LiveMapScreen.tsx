@@ -8,6 +8,7 @@ import { NotificationCenterSheet } from '../../components/NotificationCenterShee
 import { getCategoryMeta, ROUTE_COLORS } from '../../config/categories';
 import { useApp } from '../../core/AppContext';
 import { eventBus } from '../../core/eventBus';
+import { formatCountdownMmSs, formatDurationCompact } from '../../core/formatDuration';
 import { haversineDistanceMeters } from '../../core/geo';
 import {
   addAppNotification,
@@ -71,7 +72,15 @@ function createUserLocationIcon(): L.DivIcon {
 export function LiveMapScreen() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { user, isAuthenticated, signOut, pushToast, setCommandOpen } = useApp();
+  const {
+    user,
+    isAdminActive,
+    adminSecondsRemaining,
+    sessionElapsedSeconds,
+    signOut,
+    pushToast,
+    setCommandOpen,
+  } = useApp();
 
   const sharedGeo = useLocationSharing(true);
   const [userLocation, setUserLocation] = useState<LatLng>(DEMO_FALLBACK_CENTER);
@@ -371,31 +380,57 @@ export function LiveMapScreen() {
           </div>
 
           <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => navigate('/home')}
-              aria-label="Citizen feed and reward points"
-              className="glass-surface-elevated spring-press flex h-10 items-center gap-1 rounded-full px-2.5 text-xs font-bold text-amber-800"
-            >
-              <span>🪙</span>
-              <span>{points}</span>
-            </button>
+            {user ? (
+              <button
+                type="button"
+                onClick={() => navigate('/home')}
+                aria-label="Citizen feed and reward points"
+                className="glass-surface-elevated spring-press flex h-10 items-center gap-1 rounded-full px-2.5 text-xs font-bold text-amber-800"
+              >
+                <span>🪙</span>
+                <span>{user.reward_points || points}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => navigate('/home')}
+                aria-label="Sign in to view rewards and feed"
+                className="glass-surface-elevated spring-press flex h-10 items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-slate-700"
+              >
+                <span aria-hidden="true">🔒</span>
+                <span>Rewards</span>
+              </button>
+            )}
 
             <button
               type="button"
               onClick={() => navigate('/admin')}
-              className="glass-surface-elevated spring-press flex h-10 items-center rounded-full px-2.5 text-xs font-semibold text-slate-800"
+              className="glass-surface-elevated spring-press flex h-10 items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-slate-800"
             >
-              Admin
+              <span>Admin</span>
+              {isAdminActive ? (
+                <span className="text-[10px] font-bold text-amber-800 tabular-nums">
+                  {formatCountdownMmSs(adminSecondsRemaining)}
+                </span>
+              ) : null}
             </button>
 
             <button
               type="button"
-              onClick={() => navigate('/login')}
-              aria-label={isAuthenticated ? 'Account and sign in' : 'Sign in'}
-              className="glass-surface-elevated spring-press flex h-10 items-center rounded-full px-2.5 text-xs font-semibold text-sky-700"
+              onClick={() => navigate(user ? '/settings' : '/login')}
+              aria-label={user ? 'Account settings' : 'Sign in'}
+              className="glass-surface-elevated spring-press flex h-10 items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-sky-700"
             >
-              {isAuthenticated ? user.avatarInitials : 'Login'}
+              {user ? (
+                <>
+                  <span>{user.avatar_initials}</span>
+                  <span className="text-[10px] text-secondary-ink tabular-nums">
+                    ⏱{formatDurationCompact(sessionElapsedSeconds)}
+                  </span>
+                </>
+              ) : (
+                'Sign In'
+              )}
             </button>
 
             <button
@@ -426,51 +461,67 @@ export function LiveMapScreen() {
               onClick={() => navigate('/home')}
               className="rounded-full px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
             >
-              Feed ({points})
+              {!user ? '🔒 ' : ''}Feed{user ? ` (${user.reward_points || points})` : ''}
             </button>
             <button
               type="button"
               onClick={() => navigate('/offers')}
               className="rounded-full px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
             >
-              Offers
+              {!user ? '🔒 ' : ''}Offers
             </button>
             <button
               type="button"
               onClick={() => navigate('/activity')}
               className="rounded-full px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
             >
-              Activity
+              {!user ? '🔒 ' : ''}Activity
             </button>
             <button
               type="button"
               onClick={() => navigate('/admin')}
               className="rounded-full px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
             >
-              Admin
+              Admin{isAdminActive ? ` (${formatCountdownMmSs(adminSecondsRemaining)})` : ''}
             </button>
             <button
               type="button"
               onClick={() => navigate('/settings')}
               className="rounded-full px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-white/60"
             >
-              Settings
+              {!user ? '🔒 ' : ''}Settings
             </button>
-            <button
-              type="button"
-              onClick={() =>
-                isAuthenticated
-                  ? void signOut().then(() => navigate('/login', { replace: true }))
-                  : navigate('/login')
-              }
-              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-500/15"
-            >
-              <LogoutIcon className="h-3.5 w-3.5" />
-              <span>{isAuthenticated ? 'Logout' : 'Login'}</span>
-            </button>
+            {user ? (
+              <button
+                type="button"
+                onClick={() => void signOut().then(() => navigate('/login', { replace: true }))}
+                className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-500/15"
+              >
+                <LogoutIcon className="h-3.5 w-3.5" />
+                <span>Sign Out</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => navigate('/login')}
+                className="inline-flex items-center gap-1 rounded-full bg-sky-600/15 px-3 py-1 text-xs font-bold text-sky-800 hover:bg-sky-600/25"
+              >
+                <span>Sign In</span>
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5">
+            {user ? (
+              <div
+                title="Live active session time"
+                className="glass-surface-elevated hidden h-9 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold text-slate-800 xl:flex tabular-nums"
+              >
+                <span>⏱</span>
+                <span>{formatDurationCompact(sessionElapsedSeconds)}</span>
+              </div>
+            ) : null}
+
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
@@ -501,7 +552,7 @@ export function LiveMapScreen() {
               className="spring-press flex items-center gap-1.5 rounded-full bg-sky-600 px-3.5 py-2 text-xs font-bold text-white shadow-lg shadow-sky-600/30"
             >
               <CameraIcon className="h-3.5 w-3.5" />
-              <span>Report</span>
+              <span>{!user ? '🔒 Report' : 'Report'}</span>
             </button>
           </div>
         </div>

@@ -2,12 +2,20 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { AppleLogoIcon, GoogleLogoIcon } from '../../components/Icons';
 import { useApp } from '../../core/AppContext';
+import { formatDurationCompact } from '../../core/formatDuration';
 import type { AppThemeMode } from '../../core/types';
 import { deleteMyPrivacyData } from '../privacy/PrivacyConsentModal';
 
 export function SettingsScreen() {
   const navigate = useNavigate();
-  const { preferences, updatePreference, user, signOut, pushToast } = useApp();
+  const {
+    preferences,
+    updatePreference,
+    user,
+    sessionElapsedSeconds,
+    signOut,
+    pushToast,
+  } = useApp();
   const [deletingData, setDeletingData] = useState(false);
 
   const handleSignOut = async () => {
@@ -27,6 +35,12 @@ export function SettingsScreen() {
     }
   };
 
+  const displayName = user?.full_name ?? 'Citizen';
+  const displayEmail = user?.email ?? '';
+  const displayInitials = user?.avatar_initials ?? 'FF';
+  const provider = user?.provider ?? 'email';
+  const totalSecondsRecorded = (user?.total_active_seconds ?? 0) + sessionElapsedSeconds;
+
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <header className="glass-surface rounded-[28px] px-6 py-5">
@@ -34,33 +48,60 @@ export function SettingsScreen() {
           Settings & Glass Preferences
         </h1>
         <p className="text-secondary-ink mt-1 text-sm">
-          Manage your connected identity, Liquid Glass translucency, and telemetry privacy.
+          Manage your connected identity, live session usage, Liquid Glass translucency, and telemetry privacy.
         </p>
       </header>
 
-      {/* Account Group */}
+      {/* Account & Live Usage Group */}
       <section className="space-y-2">
         <h2 className="text-secondary-ink px-3 text-xs font-semibold uppercase tracking-wider">
-          Account
+          Account &amp; Live Usage
         </h2>
         <div className="glass-surface divide-y divide-white/40 rounded-[28px]">
           <div className="flex items-center justify-between px-5 py-4">
             <div className="flex items-center gap-3.5">
               <div className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-indigo-600 text-sm font-bold text-white">
-                {user.avatarInitials}
+                {displayInitials}
               </div>
               <div>
-                <p className="text-primary-ink text-sm font-semibold">{user.name}</p>
-                <p className="text-secondary-ink text-xs">{user.email}</p>
+                <p className="text-primary-ink text-sm font-semibold">{displayName}</p>
+                <p className="text-secondary-ink text-xs">{displayEmail}</p>
               </div>
             </div>
             <button
               type="button"
-              onClick={() => navigate('/login')}
+              onClick={() => navigate('/login?tab=admin')}
               className="glass-control rounded-full px-3.5 py-1.5 text-xs font-semibold text-sky-700"
             >
-              Switch
+              Admin Demo
             </button>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 px-5 py-3.5 text-center text-xs">
+            <div className="glass-control rounded-2xl px-3 py-2.5">
+              <p className="text-secondary-ink text-[10px] font-semibold uppercase">
+                Live Session
+              </p>
+              <p className="text-primary-ink mt-0.5 text-sm font-bold tabular-nums">
+                ⏱ {formatDurationCompact(sessionElapsedSeconds)}
+              </p>
+            </div>
+            <div className="glass-control rounded-2xl px-3 py-2.5">
+              <p className="text-secondary-ink text-[10px] font-semibold uppercase">
+                Total Active
+              </p>
+              <p className="text-primary-ink mt-0.5 text-sm font-bold tabular-nums">
+                {formatDurationCompact(totalSecondsRecorded)}
+              </p>
+            </div>
+            <div className="glass-control rounded-2xl px-3 py-2.5">
+              <p className="text-secondary-ink text-[10px] font-semibold uppercase">
+                DB Rewards
+              </p>
+              <p className="mt-0.5 text-sm font-bold text-amber-800 tabular-nums">
+                🪙 {user?.reward_points ?? 0} pts
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center justify-between px-5 py-3.5">
@@ -69,7 +110,7 @@ export function SettingsScreen() {
               <span className="text-primary-ink font-medium">Apple ID</span>
             </div>
             <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-800">
-              {user.provider === 'apple' ? 'Connected' : 'Available'}
+              {provider === 'apple' ? 'Connected' : 'Available'}
             </span>
           </div>
 
@@ -79,7 +120,7 @@ export function SettingsScreen() {
               <span className="text-primary-ink font-medium">Google Account</span>
             </div>
             <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-800">
-              {user.provider === 'google' ? 'Connected' : 'Available'}
+              {provider === 'google' ? 'Connected' : 'Available'}
             </span>
           </div>
         </div>

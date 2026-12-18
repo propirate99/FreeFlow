@@ -11,7 +11,7 @@ import { useAdminReports } from '../admin/useAdminReports';
 
 export function ActivityScreen() {
   const navigate = useNavigate();
-  const { user } = useApp();
+  const { isAdminActive } = useApp();
   const { reports, loading } = useAdminReports();
   const [filterType, setFilterType] = useState<'all' | ReportType>('all');
 
@@ -78,7 +78,7 @@ export function ActivityScreen() {
                 key={report.id}
                 onClick={() =>
                   navigate(
-                    user.role === 'admin'
+                    isAdminActive
                       ? `/admin?report=${encodeURIComponent(report.id)}`
                       : `/map?report=${encodeURIComponent(report.id)}`,
                   )

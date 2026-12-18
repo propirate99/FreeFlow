@@ -1,12 +1,12 @@
-import { lazy, Suspense, type ReactNode } from 'react';
-import { AuthProvider } from '@core/auth';
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AppShell } from './components/AppShell';
 import { CommandBarModal } from './components/CommandBarModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GlassCardSkeleton } from './components/GlassSkeleton';
+import { RequireAdminAuth, RequireUserAuth } from './components/ProtectedRoute';
 import { SplashScreen } from './components/SplashScreen';
-import { AppProvider, useApp } from './core/AppContext';
+import { AppProvider } from './core/AppContext';
 import { bootstrapFeatures } from './core/bootstrapFeatures';
 import { getFeatures } from './core/registry';
 import { useAdminReports } from './features/admin/useAdminReports';
@@ -54,14 +54,6 @@ function RouteLoadingFallback() {
   );
 }
 
-function RequireAdmin({ children }: { children: ReactNode }) {
-  const { isAuthenticated, user } = useApp();
-  if (!isAuthenticated || user.role !== 'admin') {
-    return <Navigate to="/login" replace />;
-  }
-  return <>{children}</>;
-}
-
 function AppRoutes() {
   const { reports } = useAdminReports();
   const dynamicRoutes = getFeatures().flatMap((feature) => feature.routes);
@@ -70,35 +62,90 @@ function AppRoutes() {
     <AppShell>
       <Suspense fallback={<RouteLoadingFallback />}>
         <Routes>
+          {/* Public without login: Live Map & Nearby Notifications */}
           <Route path="/" element={<LiveMapScreen />} />
           <Route path="/map" element={<LiveMapScreen />} />
           <Route path="/routes" element={<LiveMapScreen />} />
           <Route path="/freeflow" element={<LiveMapScreen />} />
-          <Route path="/home" element={<HomeDashboard />} />
-          <Route path="/user" element={<HomeDashboard />} />
-          <Route path="/report" element={<ReportScreen />} />
-          <Route path="/freeflow/report" element={<ReportScreen />} />
+          <Route path="/login" element={<LoginScreen />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
+
+          {/* Locked until real database user login */}
+          <Route
+            path="/report"
+            element={
+              <RequireUserAuth>
+                <ReportScreen />
+              </RequireUserAuth>
+            }
+          />
+          <Route
+            path="/freeflow/report"
+            element={
+              <RequireUserAuth>
+                <ReportScreen />
+              </RequireUserAuth>
+            }
+          />
+          <Route
+            path="/settings"
+            element={
+              <RequireUserAuth>
+                <SettingsScreen />
+              </RequireUserAuth>
+            }
+          />
+          <Route
+            path="/home"
+            element={
+              <RequireUserAuth>
+                <HomeDashboard />
+              </RequireUserAuth>
+            }
+          />
+          <Route
+            path="/user"
+            element={
+              <RequireUserAuth>
+                <HomeDashboard />
+              </RequireUserAuth>
+            }
+          />
+          <Route
+            path="/offers"
+            element={
+              <RequireUserAuth>
+                <BusinessPortalScreen />
+              </RequireUserAuth>
+            }
+          />
+          <Route
+            path="/activity"
+            element={
+              <RequireUserAuth>
+                <ActivityScreen />
+              </RequireUserAuth>
+            }
+          />
+
+          {/* Timed Admin Demo ONLY (30-minute session) */}
           <Route
             path="/admin"
             element={
-              <RequireAdmin>
+              <RequireAdminAuth>
                 <Dashboard />
-              </RequireAdmin>
+              </RequireAdminAuth>
             }
           />
           <Route
             path="/freeflow/admin"
             element={
-              <RequireAdmin>
+              <RequireAdminAuth>
                 <Dashboard />
-              </RequireAdmin>
+              </RequireAdminAuth>
             }
           />
-          <Route path="/offers" element={<BusinessPortalScreen />} />
-          <Route path="/activity" element={<ActivityScreen />} />
-          <Route path="/settings" element={<SettingsScreen />} />
-          <Route path="/privacy" element={<PrivacyPage />} />
-          <Route path="/login" element={<LoginScreen />} />
+
           {dynamicRoutes.map((routeDef) => (
             <Route key={routeDef.path} path={routeDef.path} element={routeDef.element} />
           ))}
@@ -127,11 +174,9 @@ export function App() {
     <ErrorBoundary>
       <SplashScreen />
       <BrowserRouter basename={routerBasename}>
-        <AuthProvider>
-          <AppProvider>
-            <AppRoutes />
-          </AppProvider>
-        </AuthProvider>
+        <AppProvider>
+          <AppRoutes />
+        </AppProvider>
       </BrowserRouter>
     </ErrorBoundary>
   );

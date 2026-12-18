@@ -71,6 +71,7 @@ export interface SaveRawReportInput {
   user_lanes_blocked?: LanesBlocked;
   image_hash?: string;
   client_id?: string;
+  user_id?: string | null;
 }
 
 interface SaveReportEdgeResponse extends Partial<Report> {
@@ -86,12 +87,22 @@ export async function saveReportAsync(
   const image_hash =
     input.image_hash ?? (input.blob ? await sha256(input.blob) : undefined);
   const client_id = input.client_id ?? getClientId();
+  let resolvedUserId = input.user_id ?? null;
+  if (!resolvedUserId && isSupabaseConfigured && supabase) {
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      resolvedUserId = sessionData.session?.user?.id ?? null;
+    } catch {
+      resolvedUserId = null;
+    }
+  }
 
   // Demo Mode: save immediately as 'pending_ai', then complete background AI analysis after ~2.8s
   if (!isSupabaseConfigured || !supabase) {
     const reportId = `rep-${Date.now().toString(36)}`;
     const pendingReport: Report = {
       id: reportId,
+      user_id: resolvedUserId,
       image_url: input.image_url,
       image_hash: image_hash ?? null,
       client_id,
@@ -187,6 +198,7 @@ export async function saveReportAsync(
           user_lanes_blocked: input.user_lanes_blocked ?? 'unknown',
           image_hash,
           client_id,
+          user_id: resolvedUserId,
         },
       },
     );
@@ -253,6 +265,7 @@ export async function saveReportAsync(
   const { data: inserted, error: insertError } = await supabase
     .from('reports')
     .insert({
+      user_id: resolvedUserId,
       image_url: input.image_url,
       image_hash: image_hash ?? null,
       client_id,

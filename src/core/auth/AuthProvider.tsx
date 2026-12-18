@@ -1,48 +1,64 @@
-import { createContext, createElement, useContext, useEffect, useState, type ReactNode } from "react";
-import { supabase } from "../supabase";
-import type { UserProfile, UserRole } from "../types";
+import { createContext, createElement, useContext, useEffect, useState, type ReactNode } from 'react';
+import { supabase } from '../supabase';
+import type { UserProfile } from '../types';
 
 interface AuthContextValue {
   user: UserProfile | null;
   loading: boolean;
-  setDemoRole: (role: UserRole) => void;
   signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue>({
   user: null,
   loading: false,
-  setDemoRole: () => {},
   signOut: async () => {},
 });
 
-const DEFAULT_DEMO_USER: UserProfile = {
-  id: "demo-citizen-og",
-  role: "citizen",
-  home_area: "Mysuru Central",
-};
-
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<UserProfile | null>(DEFAULT_DEMO_USER);
+  const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(Boolean(supabase));
 
   useEffect(() => {
     if (!supabase) {
+      setUser(null);
       setLoading(false);
       return;
     }
 
+    const client = supabase;
     let mounted = true;
-    supabase.auth.getUser().then(({ data }) => {
+
+    void client.auth.getUser().then(async ({ data }) => {
       if (!mounted) return;
       if (data.user) {
+        const { data: profile } = await client
+          .from('profiles')
+          .select('*')
+          .eq('id', data.user.id)
+          .maybeSingle();
+
+        if (!mounted) return;
+        const email = data.user.email ?? '';
+        const fullName = String(
+          profile?.full_name ??
+            data.user.user_metadata?.full_name ??
+            (email.includes('@') ? email.split('@')[0] : 'Citizen'),
+        );
         setUser({
           id: data.user.id,
-          role: (data.user.user_metadata?.role as UserRole) ?? "citizen",
-          home_area: data.user.user_metadata?.home_area as string | undefined,
+          email,
+          full_name: fullName,
+          avatar_initials: profile?.avatar_initials ?? fullName.slice(0, 2).toUpperCase(),
+          provider: profile?.provider ?? String(data.user.app_metadata?.provider ?? 'email'),
+          reward_points: profile?.reward_points ?? 0,
+          verified_reports_count: profile?.verified_reports_count ?? 0,
+          total_active_seconds: profile?.total_active_seconds ?? 0,
+          last_seen_at: profile?.last_seen_at ?? new Date().toISOString(),
         });
+      } else {
+        setUser(null);
       }
-      setLoading(false);
+      if (mounted) setLoading(false);
     });
 
     return () => {
@@ -50,24 +66,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const setDemoRole = (role: UserRole) => {
-    setUser((prev) => ({
-      id: prev?.id ?? DEFAULT_DEMO_USER.id,
-      role,
-      home_area: prev?.home_area ?? DEFAULT_DEMO_USER.home_area,
-    }));
-  };
-
   const signOut = async () => {
     if (supabase) {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut().catch(() => undefined);
     }
-    setUser(DEFAULT_DEMO_USER);
+    setUser(null);
   };
 
   return createElement(
     AuthContext.Provider,
-    { value: { user, loading, setDemoRole, signOut } },
+    { value: { user, loading, signOut } },
     children,
   );
 }

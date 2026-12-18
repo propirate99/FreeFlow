@@ -15,23 +15,44 @@ import {
 } from './Icons';
 
 export function CommandBarModal({ reports }: { reports: Report[] }) {
-  const { user, signOut, commandOpen, setCommandOpen } = useApp();
+  const { user, isAdminActive, signOut, endAdminDemo, commandOpen, setCommandOpen } = useApp();
   const [query, setQuery] = useState('');
   const navigate = useNavigate();
 
   const quickRoutes = useMemo(() => {
+    const lockPrefix = !user ? '🔒 ' : '';
     const base = [
       {
-        label: user.role === 'admin' ? 'Go to Admin Dashboard' : 'Go to User Home',
-        path: user.role === 'admin' ? '/admin' : '/user',
-        icon: user.role === 'admin' ? <FlowWorkspaceIcon className="h-4 w-4" /> : <HomeIcon className="h-4 w-4" />,
+        label: isAdminActive ? 'Go to Admin Dashboard' : `${lockPrefix}Go to User Feed`,
+        path: isAdminActive ? '/admin' : '/home',
+        icon: isAdminActive ? (
+          <FlowWorkspaceIcon className="h-4 w-4" />
+        ) : (
+          <HomeIcon className="h-4 w-4" />
+        ),
       },
-      { label: 'Launch Live Camera Report', path: '/report', icon: <CameraIcon className="h-4 w-4" /> },
-      { label: 'Find Blockage-Free Safe Route', path: '/routes', icon: <RouteCompassIcon className="h-4 w-4" /> },
-      { label: 'Open Live Citizen Map', path: '/map', icon: <GpsPinIcon className="h-4 w-4" /> },
-      { label: 'Open Settings & Glass Controls', path: '/settings', icon: <SettingsIcon className="h-4 w-4" /> },
+      {
+        label: `${lockPrefix}Launch Live Camera Report`,
+        path: '/report',
+        icon: <CameraIcon className="h-4 w-4" />,
+      },
+      {
+        label: 'Find Blockage-Free Safe Route',
+        path: '/routes',
+        icon: <RouteCompassIcon className="h-4 w-4" />,
+      },
+      {
+        label: 'Open Live Citizen Map',
+        path: '/map',
+        icon: <GpsPinIcon className="h-4 w-4" />,
+      },
+      {
+        label: `${lockPrefix}Open Settings & Glass Controls`,
+        path: '/settings',
+        icon: <SettingsIcon className="h-4 w-4" />,
+      },
     ];
-    if (user.role === 'admin') {
+    if (isAdminActive) {
       base.splice(1, 0, {
         label: 'Open Dispatch Queue & Map',
         path: '/admin?section=dispatch',
@@ -39,7 +60,7 @@ export function CommandBarModal({ reports }: { reports: Report[] }) {
       });
     }
     return base;
-  }, [user.role]);
+  }, [isAdminActive, user]);
 
   const matchingReports = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
@@ -109,18 +130,43 @@ export function CommandBarModal({ reports }: { reports: Report[] }) {
                   <span>{route.label}</span>
                 </button>
               ))}
-              <button
-                type="button"
-                onClick={() => {
-                  setCommandOpen(false);
-                  setQuery('');
-                  void signOut().then(() => navigate('/', { replace: true }));
-                }}
-                className="glass-control flex items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left text-sm font-semibold text-rose-700"
-              >
-                <LogoutIcon className="h-4 w-4" />
-                <span>Log Out</span>
-              </button>
+              {user ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCommandOpen(false);
+                    setQuery('');
+                    void signOut().then(() => navigate('/', { replace: true }));
+                  }}
+                  className="glass-control flex items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left text-sm font-semibold text-rose-700"
+                >
+                  <LogoutIcon className="h-4 w-4" />
+                  <span>Sign Out</span>
+                </button>
+              ) : isAdminActive ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCommandOpen(false);
+                    setQuery('');
+                    endAdminDemo();
+                    navigate('/login?tab=admin', { replace: true });
+                  }}
+                  className="glass-control flex items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left text-sm font-semibold text-rose-700"
+                >
+                  <LogoutIcon className="h-4 w-4" />
+                  <span>End Admin Demo</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => go('/login')}
+                  className="glass-control flex items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left text-sm font-semibold text-sky-700"
+                >
+                  <HomeIcon className="h-4 w-4" />
+                  <span>Sign In to Unlock Features</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -136,10 +182,9 @@ export function CommandBarModal({ reports }: { reports: Report[] }) {
               ) : (
                 matchingReports.map((report) => {
                   const meta = getCategoryMeta(report.category);
-                  const targetPath =
-                    user.role === 'admin'
-                      ? `/admin?report=${encodeURIComponent(report.id)}`
-                      : `/map?report=${encodeURIComponent(report.id)}`;
+                  const targetPath = isAdminActive
+                    ? `/admin?report=${encodeURIComponent(report.id)}`
+                    : `/map?report=${encodeURIComponent(report.id)}`;
                   return (
                     <button
                       key={report.id}

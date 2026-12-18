@@ -4,6 +4,7 @@ import { GlassCardSkeleton } from '../../components/GlassSkeleton';
 import { CameraIcon, LogoutIcon, RouteCompassIcon, SearchIcon } from '../../components/Icons';
 import { getCategoryMeta } from '../../config/categories';
 import { useApp } from '../../core/AppContext';
+import { formatDurationCompact } from '../../core/formatDuration';
 import { isReportVerifiedActive, isReportVerifiedDispatchable } from '../../core/reportStatus';
 import { getCitizenWallet, subscribeCitizenWallet } from '../../core/rewardsStore';
 import { useAdminReports } from '../admin/useAdminReports';
@@ -11,7 +12,7 @@ import { formatRelativeAge } from '../admin/ReportTable';
 
 export function HomeDashboard() {
   const navigate = useNavigate();
-  const { user, isAuthenticated, signOut, setCommandOpen } = useApp();
+  const { user, isAdminActive, sessionElapsedSeconds, signOut, setCommandOpen } = useApp();
   const { reports, loading } = useAdminReports();
   const [wallet, setWallet] = useState(getCitizenWallet);
 
@@ -25,6 +26,11 @@ export function HomeDashboard() {
     await signOut();
     navigate('/login', { replace: true });
   };
+
+  const firstName = (user?.full_name ?? 'Citizen').split(' ')[0];
+  const totalSeconds = (user?.total_active_seconds ?? 0) + sessionElapsedSeconds;
+  const displayedPoints = user?.reward_points ?? wallet.points;
+  const displayedReports = user?.verified_reports_count ?? wallet.verifiedReports;
 
   const verifiedReports = useMemo(
     () => reports.filter(isReportVerifiedDispatchable),
@@ -57,8 +63,11 @@ export function HomeDashboard() {
             FreeFlow Civic Network
           </p>
           <h1 className="text-primary-ink mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
-            Good evening, {user.name.split(' ')[0]}
+            Welcome, {firstName}
           </h1>
+          <p className="text-secondary-ink mt-1 text-xs font-medium tabular-nums">
+            ⏱ Session: {formatDurationCompact(sessionElapsedSeconds)} • Total: {formatDurationCompact(totalSeconds)}
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -96,11 +105,11 @@ export function HomeDashboard() {
 
           <button
             type="button"
-            onClick={() => (isAuthenticated ? void handleLogout() : navigate('/login'))}
+            onClick={() => (user ? void handleLogout() : navigate('/login'))}
             className="glass-control spring-press flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold text-rose-700 hover:bg-rose-500/10"
           >
             <LogoutIcon className="h-4 w-4" />
-            <span>{isAuthenticated ? 'Logout' : 'Sign In'}</span>
+            <span>{user ? 'Sign Out' : 'Sign In'}</span>
           </button>
         </div>
       </header>
@@ -167,11 +176,11 @@ export function HomeDashboard() {
               🏆
             </span>
           </div>
-          <p className="text-primary-ink mt-3 text-3xl font-bold tracking-tight">
-            {wallet.points} pts
+          <p className="text-primary-ink mt-3 text-3xl font-bold tracking-tight tabular-nums">
+            {displayedPoints} pts
           </p>
           <p className="text-secondary-ink mt-1 text-xs">
-            {wallet.verifiedReports} verified captures • +25 pts each
+            {displayedReports} verified captures • +25 pts each
           </p>
         </div>
       </section>
@@ -184,10 +193,10 @@ export function HomeDashboard() {
           </h2>
           <button
             type="button"
-            onClick={() => navigate(user.role === 'admin' ? '/admin' : '/map')}
+            onClick={() => navigate(isAdminActive ? '/admin' : '/map')}
             className="text-xs font-semibold text-sky-700 hover:underline"
           >
-            {user.role === 'admin' ? 'Open Dispatch Workspace →' : 'Explore Live Map →'}
+            {isAdminActive ? 'Open Dispatch Workspace →' : 'Explore Live Map →'}
           </button>
         </div>
 
@@ -197,10 +206,9 @@ export function HomeDashboard() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {recentItems.map((report) => {
               const meta = getCategoryMeta(report.category);
-              const detailPath =
-                user.role === 'admin'
-                  ? `/admin?report=${encodeURIComponent(report.id)}`
-                  : `/map?report=${encodeURIComponent(report.id)}`;
+              const detailPath = isAdminActive
+                ? `/admin?report=${encodeURIComponent(report.id)}`
+                : `/map?report=${encodeURIComponent(report.id)}`;
               return (
                 <article
                   key={report.id}

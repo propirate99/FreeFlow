@@ -33,7 +33,7 @@ export function ReportScreen() {
     gpsStatus: geo.status,
     selectedCategory,
     userLanesBlocked,
-    userId: user.id,
+    userId: user?.id,
   });
 
   const handleCaptureDraft = (blob: Blob) => {

@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { LogoutIcon, SearchIcon } from '../../components/Icons';
 import { CATEGORIES, DEPARTMENTS, getCategoryMeta } from '../../config/categories';
 import { useApp } from '../../core/AppContext';
+import { formatCountdownMmSs } from '../../core/formatDuration';
 import { isReportVerifiedDispatchable } from '../../core/reportStatus';
 import type { CategoryId, Department, Report, ReportStatus } from '../../core/types';
 import { AdminOverviewPanel } from './AdminOverviewPanel';
@@ -20,7 +21,7 @@ type AdminSection = 'overview' | 'dispatch' | 'security';
 export function Dashboard() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { user, signOut, pushToast, setCommandOpen } = useApp();
+  const { adminSecondsRemaining, endAdminDemo, pushToast, setCommandOpen } = useApp();
   const { reports, loading, error, refresh, assignDepartment, updateStatus, resolveOptimistic } =
     useAdminReports();
 
@@ -183,9 +184,9 @@ export function Dashboard() {
     }
   };
 
-  const handleLogout = async () => {
-    await signOut();
-    navigate('/', { replace: true });
+  const handleEndDemo = () => {
+    endAdminDemo();
+    navigate('/login?tab=admin', { replace: true });
   };
 
   const handleShareWorkspace = async () => {
@@ -224,8 +225,8 @@ export function Dashboard() {
                 ⏳ {pendingAiCount} Queued in AI
               </button>
             ) : null}
-            <span className="glass-control rounded-full px-2.5 py-0.5 text-[11px] font-medium text-secondary-ink">
-              {user.name} · Administrator
+            <span className="glass-control rounded-full bg-amber-500/15 px-3 py-0.5 text-[11px] font-bold text-amber-900 tabular-nums">
+              Admin Demo • {formatCountdownMmSs(adminSecondsRemaining)} left
             </span>
           </div>
           <p className="text-secondary-ink mt-0.5 text-xs sm:text-sm">
@@ -314,11 +315,11 @@ export function Dashboard() {
 
           <button
             type="button"
-            onClick={() => void handleLogout()}
+            onClick={handleEndDemo}
             className="glass-control spring-press inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-500/10"
           >
             <LogoutIcon className="h-3.5 w-3.5" />
-            <span>Logout</span>
+            <span>End Demo</span>
           </button>
         </div>
       </header>

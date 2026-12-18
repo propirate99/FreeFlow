@@ -61,6 +61,51 @@ export function resolveAuthRedirectUrl(
  * providers and email magic-link redirects land cleanly under both localhost and
  * `/FreeFlow/` on GitHub Pages without colliding with router paths.
  */
+export interface AuthProvidersStatus {
+  google: boolean;
+  apple: boolean;
+  email: boolean;
+}
+
+export function parseAuthProvidersSettings(raw: unknown): AuthProvidersStatus | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const external = (raw as { external?: Record<string, unknown> }).external;
+  if (!external || typeof external !== 'object') return null;
+  return {
+    google: Boolean(external.google),
+    apple: Boolean(external.apple),
+    email: external.email !== false,
+  };
+}
+
+/**
+ * Checks public Supabase GoTrue `/auth/v1/settings` before redirecting away
+ * from the PWA so un-enabled OAuth providers never strand users on a raw
+ * HTTP 400 JSON error page.
+ */
+export async function fetchAuthProvidersStatus(
+  timeoutMs = 2500,
+): Promise<AuthProvidersStatus | null> {
+  if (!isSupabaseConfigured || !supabaseUrl || !supabaseAnonKey) return null;
+  const controller = new AbortController();
+  const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const base = supabaseUrl.replace(/\/+$/, '');
+    const res = await fetch(`${base}/auth/v1/settings`, {
+      method: 'GET',
+      headers: { apikey: supabaseAnonKey },
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as unknown;
+    return parseAuthProvidersSettings(json);
+  } catch {
+    return null;
+  } finally {
+    globalThis.clearTimeout(timer);
+  }
+}
+
 export function getAuthRedirectUrl(): string {
   const rawBase = import.meta.env.BASE_URL || '/';
   if (typeof window === 'undefined') {

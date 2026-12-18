@@ -12,7 +12,10 @@ import {
   formatCountdownMmSs,
   formatDurationCompact,
 } from '../src/core/formatDuration';
-import { resolveAuthRedirectUrl } from '../src/core/supabase';
+import {
+  parseAuthProvidersSettings,
+  resolveAuthRedirectUrl,
+} from '../src/core/supabase';
 
 describe('Real-time auth guards and duration formatting', () => {
   it('formats session elapsed seconds and countdown strings cleanly', () => {
@@ -103,5 +106,16 @@ describe('Real-time auth guards and duration formatting', () => {
     expect(loginSource).toContain('Continue with Apple');
     expect(loginSource).toContain('Continue with Google');
     expect(loginSource).not.toContain('disabled={busy || !isSupabaseConfigured}');
+    expect(appCtxSource).toContain('fetchAuthProvidersStatus');
+
+    const parsedDisabled = parseAuthProvidersSettings({
+      external: { google: false, apple: false, email: true },
+    });
+    expect(parsedDisabled).toEqual({ google: false, apple: false, email: true });
+
+    const parsedGoogleEnabled = parseAuthProvidersSettings({
+      external: { google: true, apple: false, email: true },
+    });
+    expect(parsedGoogleEnabled).toEqual({ google: true, apple: false, email: true });
   });
 });

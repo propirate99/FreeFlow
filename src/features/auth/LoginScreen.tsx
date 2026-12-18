@@ -8,7 +8,11 @@ import {
 } from '../../components/Icons';
 import { useApp } from '../../core/AppContext';
 import { formatCountdownMmSs } from '../../core/formatDuration';
-import { isSupabaseConfigured } from '../../core/supabase';
+import {
+  type AuthProvidersStatus,
+  fetchAuthProvidersStatus,
+  isSupabaseConfigured,
+} from '../../core/supabase';
 
 type AuthTab = 'user' | 'admin';
 type CitizenStep = 'choose' | 'verify';
@@ -107,6 +111,20 @@ export function LoginScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
+  const [providerStatus, setProviderStatus] = useState<AuthProvidersStatus | null>(null);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let active = true;
+    void fetchAuthProvidersStatus().then((status) => {
+      if (active && status) {
+        setProviderStatus(status);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (nextParam) {
@@ -372,6 +390,11 @@ export function LoginScreen() {
                   >
                     <AppleLogoIcon className="h-4 w-4" />
                     <span>Continue with Apple</span>
+                    {providerStatus && !providerStatus.apple ? (
+                      <span className="ml-auto rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-medium text-white/85">
+                        Not enabled
+                      </span>
+                    ) : null}
                   </button>
 
                   <button
@@ -383,6 +406,11 @@ export function LoginScreen() {
                   >
                     <GoogleLogoIcon className="h-4 w-4" />
                     <span>Continue with Google</span>
+                    {providerStatus && !providerStatus.google ? (
+                      <span className="ml-auto rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
+                        Setup needed
+                      </span>
+                    ) : null}
                   </button>
                 </div>
 

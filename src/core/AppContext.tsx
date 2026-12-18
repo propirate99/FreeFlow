@@ -9,7 +9,12 @@ import {
   type ReactNode,
 } from 'react';
 import { ADMIN_DEMO_DURATION_MS, isAdminDemoActive } from './authGuards';
-import { getAuthRedirectUrl, isSupabaseConfigured, supabase } from './supabase';
+import {
+  fetchAuthProvidersStatus,
+  getAuthRedirectUrl,
+  isSupabaseConfigured,
+  supabase,
+} from './supabase';
 import type {
   AdminDemoSession,
   AppPreferences,
@@ -544,6 +549,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       } catch {
         // Ignore storage error
       }
+
+      const providerStatus = await fetchAuthProvidersStatus();
+      if (providerStatus && !providerStatus[provider]) {
+        throw new Error('Unsupported provider: provider is not enabled');
+      }
+
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider,
         options: {

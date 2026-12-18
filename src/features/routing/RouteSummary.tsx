@@ -1,25 +1,34 @@
-import type { Report, RoutingMode, ScoredRoute } from '../../core/types';
+import type { LatLng, Report, RoutingMode, ScoredRoute } from '../../core/types';
 import {
   CleanRouteBadge,
   countWasteSpotsByRoute,
   getCleanestRouteIds,
 } from '../cleanliness/CleanRouteTag';
+import { buildAppleMapsUrl, buildGoogleMapsUrl } from './mapsHandoff';
 
 interface RouteSummaryProps {
   routes: ScoredRoute[];
   reports?: Report[];
+  origin?: LatLng;
+  destination?: LatLng | null;
   mode: RoutingMode;
   destinationName: string;
+  watchingRoute?: boolean;
   onToggleMode: (nextMode: RoutingMode) => void;
+  onWatchRoute?: (route: ScoredRoute) => void;
   onClearRoute: () => void;
 }
 
 export function RouteSummary({
   routes,
   reports = [],
+  origin,
+  destination,
   mode,
   destinationName,
+  watchingRoute = false,
   onToggleMode,
+  onWatchRoute,
   onClearRoute,
 }: RouteSummaryProps) {
   const bestRoute = routes.find((r) => r.isBest) ?? routes[0];
@@ -50,6 +59,18 @@ export function RouteSummary({
     0,
     Math.round((worstBlockedCost - bestRoute.cost) / 60),
   );
+
+  const resolvedOrigin = origin ?? bestRoute.geometry[0];
+  const resolvedDest =
+    destination ?? bestRoute.geometry[bestRoute.geometry.length - 1];
+  const googleMapsHref =
+    resolvedOrigin && resolvedDest
+      ? buildGoogleMapsUrl(resolvedOrigin, resolvedDest, bestRoute.geometry)
+      : null;
+  const appleMapsHref =
+    resolvedOrigin && resolvedDest
+      ? buildAppleMapsUrl(resolvedOrigin, resolvedDest, bestRoute.geometry)
+      : null;
 
   return (
     <section
@@ -137,6 +158,48 @@ export function RouteSummary({
             </span>
           </div>
         </div>
+
+        {/* Companion Navigation Handoff + Route Watch */}
+        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+          {googleMapsHref ? (
+            <a
+              href={googleMapsHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="glass-control spring-press inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-primary-ink hover:bg-white/65"
+            >
+              <span>🗺️ Google Maps</span>
+            </a>
+          ) : null}
+
+          {appleMapsHref ? (
+            <a
+              href={appleMapsHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="glass-control spring-press inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-primary-ink hover:bg-white/65"
+            >
+              <span>🧭 Apple Maps</span>
+            </a>
+          ) : null}
+
+          {onWatchRoute ? (
+            <button
+              type="button"
+              onClick={() => onWatchRoute(bestRoute)}
+              className={`spring-press ml-auto min-h-[38px] rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                watchingRoute
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'bg-sky-600 text-white shadow-sm hover:bg-sky-700'
+              }`}
+            >
+              {watchingRoute ? '👁 Watching Route (2h)' : '👁 Watch my route'}
+            </button>
+          ) : null}
+        </div>
+        <p className="text-secondary-ink mt-1.5 text-[10.5px]">
+          For background push alerts on iPhone, add FreeFlow to your Home Screen and allow notifications.
+        </p>
       </div>
     </section>
   );

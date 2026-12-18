@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import type {
   CategoryId,
   GeoStatus,
+  LanesBlocked,
   SubmitReportResult,
   SubmitState,
 } from '../../core/types';
@@ -16,6 +17,7 @@ interface UseReportSubmitParams {
   accuracy: number | null;
   gpsStatus: GeoStatus;
   selectedCategory: CategoryId | null;
+  userLanesBlocked?: LanesBlocked;
   userId?: string;
 }
 
@@ -27,6 +29,7 @@ export function useReportSubmit({
   accuracy,
   gpsStatus,
   selectedCategory,
+  userLanesBlocked = 'unknown',
   userId,
 }: UseReportSubmitParams) {
   const [state, setState] = useState<SubmitState>('idle');
@@ -72,6 +75,7 @@ export function useReportSubmit({
         lng,
         accuracy,
         category: selectedCategory,
+        user_lanes_blocked: userLanesBlocked,
         image_hash: imageHash,
         client_id: getClientId(),
       });
@@ -92,6 +96,7 @@ export function useReportSubmit({
     lng,
     accuracy,
     selectedCategory,
+    userLanesBlocked,
     userId,
   ]);
 

@@ -6,6 +6,7 @@ import {
   pointToPolylineDistanceMeters,
 } from '../../core/geo';
 import { isReportVerifiedActive } from '../../core/reportStatus';
+import { reportWeight } from './reportWeight';
 import type {
   CivicReport,
   LatLng,
@@ -218,14 +219,33 @@ export function scoreRoutes(
         }
       }
 
-      const severityWeight = blockingReports.reduce((sum, report) => {
-        const catWeight = getCategoryMeta(report.category).weight;
-        return sum + catWeight * Math.max(1, report.severity) * 45;
+      const weighted = blockingReports
+        .map((report) => {
+          const weight = reportWeight(report);
+          const hasTrustMetadata =
+            report.lanes_blocked !== undefined ||
+            report.confidence !== undefined ||
+            report.verified !== undefined ||
+            report.deny_count !== undefined;
+          return {
+            report,
+            weight,
+            effectiveScale: hasTrustMetadata ? weight : 1,
+          };
+        })
+        .filter((entry) => entry.weight > 0.15);
+
+      const severityWeight = weighted.reduce((sum, entry) => {
+        const catWeight = getCategoryMeta(entry.report.category).weight;
+        return (
+          sum +
+          catWeight * Math.max(1, entry.report.severity) * 45 * entry.effectiveScale
+        );
       }, 0);
 
-      const blockageCount = blockingReports.length;
+      const blockageCount = weighted.length;
       const penalty = blockageCount > 0 ? severityWeight * emergencyMultiplier : 0;
-      const ids = blockingReports.map((r) => r.id);
+      const ids = weighted.map((entry) => entry.report.id);
 
       return {
         ...route,

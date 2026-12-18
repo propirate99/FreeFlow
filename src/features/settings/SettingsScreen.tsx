@@ -1,15 +1,30 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { AppleLogoIcon, GoogleLogoIcon } from '../../components/Icons';
 import { useApp } from '../../core/AppContext';
 import type { AppThemeMode } from '../../core/types';
+import { deleteMyPrivacyData } from '../privacy/PrivacyConsentModal';
 
 export function SettingsScreen() {
   const navigate = useNavigate();
-  const { preferences, updatePreference, user, signOut } = useApp();
+  const { preferences, updatePreference, user, signOut, pushToast } = useApp();
+  const [deletingData, setDeletingData] = useState(false);
 
   const handleSignOut = async () => {
     await signOut();
     navigate('/', { replace: true });
+  };
+
+  const handleDeleteMyData = async () => {
+    setDeletingData(true);
+    try {
+      await deleteMyPrivacyData();
+      pushToast('Personal telemetry, votes, and route watches deleted.', 'success');
+    } catch {
+      pushToast('Cleared local telemetry data.', 'info');
+    } finally {
+      setDeletingData(false);
+    }
   };
 
   return (
@@ -167,6 +182,31 @@ export function SettingsScreen() {
             checked={preferences.anonymousReporting}
             onChange={(next) => updatePreference('anonymousReporting', next)}
           />
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+            <div>
+              <p className="text-primary-ink text-sm font-semibold">DPDP Data Controls</p>
+              <p className="text-secondary-ink text-xs">
+                Inspect retention policy or wipe your anonymous telemetry and votes
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => navigate('/privacy')}
+                className="glass-control spring-press rounded-full px-3.5 py-1.5 text-xs font-semibold text-primary-ink"
+              >
+                Privacy Notice
+              </button>
+              <button
+                type="button"
+                disabled={deletingData}
+                onClick={() => void handleDeleteMyData()}
+                className="spring-press rounded-full bg-rose-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-rose-700 disabled:opacity-60"
+              >
+                {deletingData ? 'Deleting…' : 'Delete My Data'}
+              </button>
+            </div>
+          </div>
         </div>
       </section>
 

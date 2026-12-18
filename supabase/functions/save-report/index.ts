@@ -4,6 +4,7 @@ import { analyzeWithGemini } from '../analyze-report/ai.ts';
 import {
   type AnalysisResult,
   CATEGORY_MAP,
+  type LanesBlocked,
   analyzeMock,
   normalizeCategory,
 } from '../analyze-report/mock.ts';
@@ -22,6 +23,7 @@ interface SaveReportRequest {
   lng?: number;
   accuracy?: number;
   category?: string | null;
+  user_lanes_blocked?: LanesBlocked;
   image_hash?: string;
   client_id?: string;
   mock_fake?: boolean;
@@ -36,6 +38,7 @@ async function processReportInBackground(params: {
   lat: number;
   lng: number;
   hintCategory?: string | null;
+  userLanesBlocked?: LanesBlocked;
   mockFake?: boolean;
 }): Promise<void> {
   const supabase = createServiceClient();
@@ -51,7 +54,11 @@ async function processReportInBackground(params: {
 
     let analysis: AnalysisResult;
     if (useMockOnly) {
-      analysis = analyzeMock(params.hintCategory ?? undefined, params.mockFake === true);
+      analysis = analyzeMock(
+        params.hintCategory ?? undefined,
+        params.mockFake === true,
+        params.userLanesBlocked,
+      );
     } else {
       try {
         analysis = await analyzeWithGemini(
@@ -59,16 +66,20 @@ async function processReportInBackground(params: {
           params.imageBase64,
           params.hintCategory ?? undefined,
           params.mimeType ?? 'image/jpeg',
+          params.userLanesBlocked,
         );
       } catch (err) {
         console.warn('Gemini vision failed or timed out, falling back to mock:', err);
-        analysis = analyzeMock(params.hintCategory ?? undefined, false);
+        analysis = analyzeMock(
+          params.hintCategory ?? undefined,
+          false,
+          params.userLanesBlocked,
+        );
       }
     }
 
     const nowIso = new Date().toISOString();
 
-    // Reject fake/non-street photos silently — never notify locality or municipality
     if (!analysis.is_real_scene) {
       await supabase
         .from('reports')
@@ -76,6 +87,11 @@ async function processReportInBackground(params: {
           ai_status: 'rejected',
           status: 'rejected',
           is_real: false,
+          confidence: analysis.confidence,
+          lanes_blocked: analysis.lanes_blocked,
+          extent: analysis.extent,
+          likely_temporary: analysis.likely_temporary,
+          needs_confirmation: true,
           severity: 1,
           ai_description: analysis.description,
           ai_source: analysis.ai_source,
@@ -87,16 +103,22 @@ async function processReportInBackground(params: {
     }
 
     const department = CATEGORY_MAP[analysis.category].department;
-    // Acceptable notification range: 1 km standard, 1.5 km for severity 4-5 emergencies
     const alertRadiusM = analysis.severity >= 4 ? 1500 : 1000;
+    const isHighTrust = analysis.confidence >= 0.7 && !analysis.needs_confirmation;
 
-    // Promote report to verified 'open' -> triggers PostGIS clustering, SLA & municipality dispatch
     const { error: updateErr } = await supabase
       .from('reports')
       .update({
         category: analysis.category,
         type: analysis.type,
+        lanes_blocked: analysis.lanes_blocked,
+        extent: analysis.extent,
         severity: analysis.severity,
+        confidence: analysis.confidence,
+        likely_temporary: analysis.likely_temporary,
+        needs_confirmation: analysis.needs_confirmation,
+        verified: isHighTrust,
+        last_confirmed_at: nowIso,
         ai_description: analysis.description,
         ai_source: analysis.ai_source,
         road_blocked: analysis.road_blocked,
@@ -115,7 +137,7 @@ async function processReportInBackground(params: {
       throw updateErr;
     }
 
-    // Fan out 1 km / 1.5 km locality notifications strictly AFTER AI verification succeeds
+    // Fan out 1 km / 1.5 km locality notifications after AI completes
     const { data: nearbyUsers } = await supabase.rpc('users_near_point', {
       p_lat: params.lat,
       p_lng: params.lng,
@@ -189,6 +211,7 @@ Deno.serve(async (req: Request) => {
       lng,
       accuracy,
       category,
+      user_lanes_blocked,
       image_hash,
       client_id,
       mock_fake,
@@ -253,10 +276,10 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // Save raw report immediately with zero AI latency
     const normalizedHint = normalizeCategory(category);
     const hintCat = normalizedHint ?? 'damage';
     const hintType = CATEGORY_MAP[hintCat].type;
+    const initialLanes: LanesBlocked = user_lanes_blocked ?? 'unknown';
 
     const { data: savedRow, error: saveErr } = await supabase
       .from('reports')
@@ -266,6 +289,9 @@ Deno.serve(async (req: Request) => {
         gps_accuracy: accuracy,
         category: hintCat,
         type: hintType,
+        lanes_blocked: initialLanes,
+        confidence: 0.5,
+        needs_confirmation: true,
         user_hint_category: normalizedHint,
         ai_status: 'pending',
         status: 'pending_ai',
@@ -285,7 +311,6 @@ Deno.serve(async (req: Request) => {
       throw saveErr ?? new Error('Failed to save report.');
     }
 
-    // Schedule Gemini Vision categorization + fake filtering + 1 km alert fanout asynchronously
     const bgTask = processReportInBackground({
       reportId: savedRow.id,
       imageUrl: image_url,
@@ -294,6 +319,7 @@ Deno.serve(async (req: Request) => {
       lat,
       lng,
       hintCategory: normalizedHint ?? category ?? null,
+      userLanesBlocked: initialLanes,
       mockFake: mock_fake,
     });
 

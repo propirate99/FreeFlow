@@ -9,12 +9,19 @@ export type CanonicalCategory =
 
 export type ReportCategory = CanonicalCategory;
 export type ReportType = 'blockage' | 'cleanliness';
+export type LanesBlocked = 'none' | 'partial' | 'full' | 'unknown';
+export type ExtentSize = 'small' | 'medium' | 'large';
 
 export interface MockAnalysisResult {
   category: CanonicalCategory;
   type: ReportType;
+  lanes_blocked: LanesBlocked;
+  extent: ExtentSize;
   severity: 1 | 2 | 3 | 4 | 5;
+  confidence: number;
   is_real_scene: boolean;
+  likely_temporary: boolean;
+  needs_confirmation: boolean;
   road_blocked: boolean;
   description: string;
 }
@@ -104,56 +111,91 @@ export const MOCK_RESULTS: Record<CanonicalCategory, MockAnalysisResult> = {
   tree: {
     category: 'tree',
     type: CATEGORY_MAP.tree.type,
+    lanes_blocked: 'partial',
+    extent: 'medium',
     severity: CATEGORY_MAP.tree.defaultSeverity,
+    confidence: 0.78,
     is_real_scene: true,
+    likely_temporary: false,
+    needs_confirmation: false,
     road_blocked: true,
     description: CATEGORY_MAP.tree.defaultDesc,
   },
   accident: {
     category: 'accident',
     type: CATEGORY_MAP.accident.type,
+    lanes_blocked: 'full',
+    extent: 'large',
     severity: CATEGORY_MAP.accident.defaultSeverity,
+    confidence: 0.84,
     is_real_scene: true,
+    likely_temporary: true,
+    needs_confirmation: false,
     road_blocked: true,
     description: CATEGORY_MAP.accident.defaultDesc,
   },
   construction: {
     category: 'construction',
     type: CATEGORY_MAP.construction.type,
+    lanes_blocked: 'partial',
+    extent: 'medium',
     severity: CATEGORY_MAP.construction.defaultSeverity,
+    confidence: 0.8,
     is_real_scene: true,
+    likely_temporary: false,
+    needs_confirmation: false,
     road_blocked: true,
     description: CATEGORY_MAP.construction.defaultDesc,
   },
   event: {
     category: 'event',
     type: CATEGORY_MAP.event.type,
+    lanes_blocked: 'full',
+    extent: 'large',
     severity: CATEGORY_MAP.event.defaultSeverity,
+    confidence: 0.75,
     is_real_scene: true,
+    likely_temporary: true,
+    needs_confirmation: false,
     road_blocked: true,
     description: CATEGORY_MAP.event.defaultDesc,
   },
   drainage: {
     category: 'drainage',
     type: CATEGORY_MAP.drainage.type,
+    lanes_blocked: 'none',
+    extent: 'medium',
     severity: CATEGORY_MAP.drainage.defaultSeverity,
+    confidence: 0.74,
     is_real_scene: true,
+    likely_temporary: false,
+    needs_confirmation: false,
     road_blocked: false,
     description: CATEGORY_MAP.drainage.defaultDesc,
   },
   waste: {
     category: 'waste',
     type: CATEGORY_MAP.waste.type,
+    lanes_blocked: 'none',
+    extent: 'small',
     severity: CATEGORY_MAP.waste.defaultSeverity,
+    confidence: 0.81,
     is_real_scene: true,
+    likely_temporary: false,
+    needs_confirmation: false,
     road_blocked: false,
     description: CATEGORY_MAP.waste.defaultDesc,
   },
   damage: {
     category: 'damage',
     type: CATEGORY_MAP.damage.type,
+    lanes_blocked: 'partial',
+    extent: 'medium',
     severity: CATEGORY_MAP.damage.defaultSeverity,
+    confidence: 0.72,
     is_real_scene: true,
+    likely_temporary: false,
+    needs_confirmation: false,
     road_blocked: true,
     description: CATEGORY_MAP.damage.defaultDesc,
   },
@@ -177,22 +219,45 @@ export function getMockAnalysis(category?: unknown): MockAnalysisResult {
   return MOCK_RESULTS.tree;
 }
 
-export function analyzeMock(hintCategory?: string, forceFake = false): AnalysisResult {
+export function analyzeMock(
+  hintCategory?: string,
+  forceFake = false,
+  userLanesBlocked?: LanesBlocked,
+): AnalysisResult {
   const fallback = getMockAnalysis(hintCategory);
 
   if (forceFake) {
     return {
       ...fallback,
+      lanes_blocked: 'none',
+      extent: 'small',
       severity: 1,
+      confidence: 0.15,
       is_real_scene: false,
+      likely_temporary: false,
+      needs_confirmation: true,
       road_blocked: false,
       description: 'Rejected: submitted image does not depict a real outdoor street scene.',
       ai_source: 'mock',
     };
   }
 
+  let confidence = fallback.confidence;
+  let needs_confirmation = fallback.needs_confirmation;
+  if (
+    userLanesBlocked &&
+    userLanesBlocked !== 'unknown' &&
+    fallback.lanes_blocked !== 'unknown' &&
+    userLanesBlocked !== fallback.lanes_blocked
+  ) {
+    confidence = Math.max(0, Number((confidence - 0.2).toFixed(2)));
+    needs_confirmation = true;
+  }
+
   return {
     ...fallback,
+    confidence,
+    needs_confirmation,
     ai_source: 'mock',
   };
 }

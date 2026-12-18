@@ -1,0 +1,108 @@
+import { useState } from 'react';
+import { isSupabaseConfigured, supabase } from '../../core/supabase';
+import { getClientId } from '../report/hash';
+
+const CONSENT_KEY = 'freeflow_privacy_consent_v1';
+
+export interface ConsentState {
+  accepted: boolean;
+  locationSharing: boolean;
+  notifications: boolean;
+}
+
+export function getStoredConsent(): ConsentState {
+  try {
+    const raw = localStorage.getItem(CONSENT_KEY);
+    if (!raw) return { accepted: false, locationSharing: true, notifications: true };
+    return JSON.parse(raw) as ConsentState;
+  } catch {
+    return { accepted: false, locationSharing: true, notifications: true };
+  }
+}
+
+export function PrivacyConsentModal({
+  onComplete,
+}: {
+  onComplete?: (state: ConsentState) => void;
+}) {
+  const [existing, setExisting] = useState<ConsentState>(getStoredConsent);
+  const [locationSharing, setLocationSharing] = useState(existing.locationSharing);
+  const [notifications, setNotifications] = useState(existing.notifications);
+
+  if (existing.accepted) return null;
+
+  const save = () => {
+    const next: ConsentState = { accepted: true, locationSharing, notifications };
+    try {
+      localStorage.setItem(CONSENT_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage error
+    }
+    setExisting(next);
+    onComplete?.(next);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/35 p-3 backdrop-blur-md sm:items-center"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Privacy and consent"
+    >
+      <div className="glass-surface-elevated w-full max-w-md rounded-[34px] p-6 shadow-2xl">
+        <h2 className="text-primary-ink text-lg font-bold tracking-tight">
+          Privacy &amp; Open-App Telemetry
+        </h2>
+        <p className="text-secondary-ink mt-1.5 text-xs leading-relaxed">
+          FreeFlow uses an anonymous random ID, strips photo EXIF metadata via canvas
+          re-encoding, rounds shared coordinates to ~100 m, and auto-purges location rows
+          after 10 minutes (DPDP consent-first design).
+        </p>
+
+        <div className="mt-4 space-y-2.5">
+          <label className="glass-control flex cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-3 text-xs font-semibold">
+            <span>Coarse Location Sharing (~100 m, while open)</span>
+            <input
+              type="checkbox"
+              checked={locationSharing}
+              onChange={(e) => setLocationSharing(e.target.checked)}
+              className="h-4 w-4 accent-sky-600"
+            />
+          </label>
+          <label className="glass-control flex cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-3 text-xs font-semibold">
+            <span>Nearby Road &amp; Offer Notifications</span>
+            <input
+              type="checkbox"
+              checked={notifications}
+              onChange={(e) => setNotifications(e.target.checked)}
+              className="h-4 w-4 accent-sky-600"
+            />
+          </label>
+        </div>
+
+        <button
+          type="button"
+          onClick={save}
+          className="spring-press mt-5 w-full rounded-full bg-sky-600 py-3.5 text-sm font-bold text-white shadow-lg"
+        >
+          Agree &amp; Continue
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export async function deleteMyPrivacyData(): Promise<void> {
+  const clientId = getClientId();
+  if (isSupabaseConfigured && supabase) {
+    await supabase.rpc('delete_my_data', { p_client_id: clientId });
+  }
+  try {
+    localStorage.removeItem('freeflow_notifications_v1');
+    localStorage.removeItem('freeflow_citizen_rewards_v1');
+    localStorage.removeItem('freeflow_anon_user_uuid');
+    localStorage.removeItem('freeflow_client_id');
+  } catch {
+    // Ignore storage error
+  }
+}

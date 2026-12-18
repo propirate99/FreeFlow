@@ -3,10 +3,12 @@ import { addDemoReport, updateDemoReport } from '../../core/demoStore';
 import { isSupabaseConfigured, supabase } from '../../core/supabase';
 import type {
   CategoryId,
+  LanesBlocked,
   Report,
   SubmitReportInput,
   SubmitReportResult,
 } from '../../core/types';
+import { validateAndClampAssessment } from './aiValidation';
 import { getClientId, sha256 } from './hash';
 
 function blobToDataUrl(blob: Blob): Promise<string> {
@@ -66,6 +68,7 @@ export interface SaveRawReportInput {
   lng: number;
   accuracy: number;
   category?: CategoryId | null;
+  user_lanes_blocked?: LanesBlocked;
   image_hash?: string;
   client_id?: string;
 }
@@ -97,6 +100,9 @@ export async function saveReportAsync(
       gps_accuracy: input.accuracy,
       category: fallbackCategory,
       type: categoryMeta.type,
+      lanes_blocked: input.user_lanes_blocked ?? 'unknown',
+      confidence: 0.5,
+      needs_confirmation: true,
       severity: 3,
       ai_description: 'Captured — queued for background AI categorization.',
       ai_status: 'pending',
@@ -115,22 +121,47 @@ export async function saveReportAsync(
     window.setTimeout(() => {
       const analyzedMeta = getCategoryMeta(fallbackCategory);
       const nowIso = new Date().toISOString();
+      const expectedAiLanes: LanesBlocked =
+        analyzedMeta.type === 'cleanliness' ? 'none' : 'partial';
+      const assessed = validateAndClampAssessment(
+        {
+          category: analyzedMeta.id,
+          type: analyzedMeta.type,
+          lanes_blocked: expectedAiLanes,
+          extent: 'medium',
+          severity: analyzedMeta.weight,
+          confidence: 0.8,
+          is_real_scene: true,
+          likely_temporary: analyzedMeta.id === 'event' || analyzedMeta.id === 'accident',
+          needs_confirmation: false,
+          description: `AI verified (${analyzedMeta.label}) — routed to ${analyzedMeta.department}.`,
+        },
+        input.user_lanes_blocked,
+        'mock',
+      );
       updateDemoReport(reportId, {
         ai_status: 'completed',
         status: 'open',
-        category: analyzedMeta.id,
-        type: analyzedMeta.type,
-        severity: analyzedMeta.weight,
+        category: assessed.category,
+        type: assessed.type,
+        lanes_blocked: assessed.lanes_blocked,
+        extent: assessed.extent,
+        confidence: assessed.confidence,
+        likely_temporary: assessed.likely_temporary,
+        needs_confirmation: assessed.needs_confirmation,
+        verified: assessed.confidence >= 0.7 && !assessed.needs_confirmation,
+        last_confirmed_at: nowIso,
+        severity: assessed.severity,
         department: analyzedMeta.department,
-        priority: analyzedMeta.weight * 16 + 10,
-        road_blocked: analyzedMeta.type === 'blockage',
+        priority: assessed.severity * 16 + 10,
+        road_blocked: assessed.road_blocked,
         reward_points: 25,
-        worker_payout_inr: 200 + analyzedMeta.weight * 150,
-        ai_source: 'mock',
-        ai_description: `AI verified (${analyzedMeta.label}) — routed to ${analyzedMeta.department}.`,
+        worker_payout_inr: 200 + assessed.severity * 150,
+        ai_source: assessed.ai_source,
+        ai_description: assessed.description,
         analyzed_at: nowIso,
         notified_at: nowIso,
-        alert_radius_m: analyzedMeta.weight >= 4 ? 1500 : 1000,
+        alert_radius_m: assessed.severity >= 4 ? 1500 : 1000,
       });
     }, 2800);
 
@@ -153,6 +184,7 @@ export async function saveReportAsync(
           lng: input.lng,
           accuracy: input.accuracy,
           category: input.category ?? null,
+          user_lanes_blocked: input.user_lanes_blocked ?? 'unknown',
           image_hash,
           client_id,
         },

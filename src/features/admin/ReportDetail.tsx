@@ -132,6 +132,27 @@ export function ReportDetail({
           </span>
         </div>
         <div className="flex justify-between">
+          <span className="text-secondary-ink">Trust &amp; Lanes</span>
+          <span className="text-primary-ink font-semibold">
+            {Math.round((report.confidence ?? 0.5) * 100)}% AI •{' '}
+            {(report.lanes_blocked ?? 'unknown').toUpperCase()}
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-secondary-ink">Crowd Votes</span>
+          <span className="text-primary-ink font-semibold">
+            👍 {report.confirm_count ?? 0} still there • ✅ {report.deny_count ?? 0} cleared
+          </span>
+        </div>
+        {report.resolution_source ? (
+          <div className="flex justify-between">
+            <span className="text-secondary-ink">Resolution Source</span>
+            <span className="text-primary-ink font-semibold capitalize">
+              {report.resolution_source}
+            </span>
+          </div>
+        ) : null}
+        <div className="flex justify-between">
           <span className="text-secondary-ink">Coordinates</span>
           <span className="text-primary-ink font-mono text-[11px]">
             {report.lat.toFixed(4)}, {report.lng.toFixed(4)}

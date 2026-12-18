@@ -32,6 +32,8 @@ import {
   useLocationSharing,
   useNearbyAlerts,
 } from '../alerts';
+import { getOrCreateAnonymousUserId } from '../alerts/useLocationSharing';
+import { isSupabaseConfigured, supabase } from '../../core/supabase';
 import { DestinationSearch } from '../routing/DestinationSearch';
 import {
   buildCachedDemoRoutes,
@@ -40,9 +42,11 @@ import {
 import { RouteLayer } from '../routing/RouteLayer';
 import { scoreRoutes } from '../routing/routeScorer';
 import { RouteSummary } from '../routing/RouteSummary';
+import type { ScoredRoute } from '../../core/types';
 import { ShopOfferBanner } from '../shops/ShopOfferBanner';
 import { useNearestShopOffer } from '../shops/useNearestShopOffer';
 import { LiveReportsLayer, ReportBottomSheet } from './LiveReportsLayer';
+import { StillThereCard } from './StillThereCard';
 import { useRealtimeReports } from './useRealtimeReports';
 
 type MapPinFilter = 'all' | 'blockage' | 'cleanliness';
@@ -80,6 +84,8 @@ export function LiveMapScreen() {
   const [destination, setDestination] = useState<NominatimPlace | null>(null);
   const [rawRoutes, setRawRoutes] = useState<RouteOption[]>([]);
   const [mode, setMode] = useState<RoutingMode>('normal');
+  const [watchingRoute, setWatchingRoute] = useState(false);
+  const [votedOrDismissedIds, setVotedOrDismissedIds] = useState<string[]>([]);
   const [nearbyAlert, setNearbyAlert] = useState<NearbyAlert | null>(null);
 
   const [notifOpen, setNotifOpen] = useState(false);
@@ -136,6 +142,7 @@ export function LiveMapScreen() {
   const { alerts: headingAlerts, dismissAlert: dismissHeadingAlert } = useNearbyAlerts(
     sharedGeo.position ?? userLocation,
     sharedGeo.heading,
+    sharedGeo.speed ?? 0,
   );
 
   const nearestOffer = useNearestShopOffer(userLocation);
@@ -255,7 +262,38 @@ export function LiveMapScreen() {
   const handleClearRoute = () => {
     setDestination(null);
     setRawRoutes([]);
+    setWatchingRoute(false);
   };
+
+  const handleWatchRoute = async (route: ScoredRoute) => {
+    setWatchingRoute(true);
+    const activeUntil = new Date(Date.now() + 2 * 3_600_000).toISOString();
+    if (isSupabaseConfigured && supabase) {
+      try {
+        await supabase.from('route_watches').upsert({
+          client_id: getOrCreateAnonymousUserId(),
+          polyline: route.geometry,
+          active_until: activeUntil,
+        });
+      } catch {
+        // Ignore watch persistence errors in demo fallback
+      }
+    }
+    pushToast('Watching active corridor for 2 hours', 'success');
+  };
+
+  const nearbyPromptCandidate = useMemo(() => {
+    const activePos = sharedGeo.position ?? userLocation;
+    let closest: { report: Report; distance: number } | null = null;
+    for (const r of reports) {
+      if (r.type !== 'blockage' || votedOrDismissedIds.includes(r.id)) continue;
+      const dist = haversineDistanceMeters(activePos, { lat: r.lat, lng: r.lng });
+      if (dist <= 200 && (!closest || dist < closest.distance)) {
+        closest = { report: r, distance: dist };
+      }
+    }
+    return closest;
+  }, [reports, sharedGeo.position, userLocation, votedOrDismissedIds]);
 
   const handleReroute = () => {
     setNearbyAlert(null);
@@ -595,10 +633,36 @@ export function LiveMapScreen() {
           <RouteSummary
             routes={scoredRoutes}
             reports={reports}
+            origin={userLocation}
+            destination={{ lat: destination.lat, lng: destination.lng }}
             mode={mode}
+            watchingRoute={watchingRoute}
             destinationName={destination.display_name.split(',')[0] ?? 'Destination'}
             onToggleMode={(nextMode) => setMode(nextMode)}
+            onWatchRoute={(route) => void handleWatchRoute(route)}
             onClearRoute={handleClearRoute}
+          />
+        </div>
+      ) : nearbyPromptCandidate ? (
+        <div className="pointer-events-auto fixed inset-x-0 bottom-[84px] z-30 mx-auto max-w-md px-3 lg:bottom-4">
+          <StillThereCard
+            report={nearbyPromptCandidate.report}
+            distanceMeters={nearbyPromptCandidate.distance}
+            onVoted={(reportId, vote) => {
+              setVotedOrDismissedIds((prev) => [...prev, reportId]);
+              pushToast(
+                vote === 'cleared'
+                  ? 'Marked cleared — thank you!'
+                  : 'Confirmed still active on road',
+                'success',
+              );
+            }}
+            onDismiss={() =>
+              setVotedOrDismissedIds((prev) => [
+                ...prev,
+                nearbyPromptCandidate.report.id,
+              ])
+            }
           />
         </div>
       ) : null}

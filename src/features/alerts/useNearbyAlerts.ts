@@ -2,13 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getCategoryMeta } from '../../config/categories';
 import { getDemoReports, subscribeDemoReports } from '../../core/demoStore';
 import { eventBus } from '../../core/eventBus';
-import {
-  computeBearingDegrees,
-  haversineDistanceMeters,
-  isWithinHeadingCone,
-} from '../../core/geo';
+import { haversineDistanceMeters } from '../../core/geo';
 import { isReportVerifiedActive } from '../../core/reportStatus';
 import { isSupabaseConfigured, makeUniqueChannelName, supabase } from '../../core/supabase';
+import { neighbourKeys, tileKey, tileOf } from '../../core/tiles';
 import type {
   AreaNotificationRow,
   CategoryId,
@@ -16,6 +13,8 @@ import type {
   Report,
   ReportRow,
 } from '../../core/types';
+import { getStoredConsent } from '../privacy/PrivacyConsentModal';
+import { alertRadiusM, isAhead } from './range';
 import { pushSystemNotificationBar } from './systemNotification';
 
 export interface NearbyAlert {
@@ -34,20 +33,37 @@ export interface NearbyAlertItem {
   aheadMatch: boolean;
 }
 
-const ALERT_RADIUS_METERS = 1000;
+const DEFAULT_ALERT_RADIUS_METERS = 1000;
 const AUTO_DISMISS_MS = 8000;
+const MAX_ALERTS_PER_10_MIN = 3;
+const RATE_WINDOW_MS = 10 * 60_000;
+
+function speakAlert(text: string): void {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  try {
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 1.05;
+    window.speechSynthesis.speak(utterance);
+  } catch {
+    // Speech synthesis unavailable or blocked
+  }
+}
 
 export function useNearbyAlerts(
   userPosition: LatLng | null,
   userHeading: number | null = null,
+  userSpeedMps: number = 0,
 ) {
   const [alerts, setAlerts] = useState<NearbyAlertItem[]>([]);
   const seenIdsRef = useRef<Set<string>>(new Set());
+  const alertTimestampsRef = useRef<number[]>([]);
 
   const posRef = useRef<LatLng | null>(userPosition);
   const headingRef = useRef<number | null>(userHeading);
+  const speedRef = useRef<number>(userSpeedMps);
   posRef.current = userPosition;
   headingRef.current = userHeading;
+  speedRef.current = userSpeedMps;
 
   const dismissAlert = useCallback((id: string) => {
     setAlerts((prev) => prev.filter((item) => item.id !== id));
@@ -55,31 +71,60 @@ export function useNearbyAlerts(
 
   const evaluateIncomingReport = useCallback(
     (report: Report, overrideRadiusMeters?: number) => {
-      // Strictly gate nearby locality & notification-bar alerts until AI verification finishes
       if (!isReportVerifiedActive(report)) return;
       if (seenIdsRef.current.has(report.id)) return;
       seenIdsRef.current.add(report.id);
 
+      // Alert only verified or high-confidence incidents once trust metadata is populated
+      const hasTrustFields =
+        typeof report.verified === 'boolean' ||
+        typeof report.confidence === 'number';
+      const trusted =
+        !hasTrustFields ||
+        report.verified === true ||
+        (report.confidence ?? 0) >= 0.7 ||
+        report.cluster_count >= 2;
+      if (!trusted) return;
+
       eventBus.emit('report:created', report);
+
+      const consent = getStoredConsent();
+      if (!consent.notifications) return;
 
       const origin = posRef.current;
       if (!origin) return;
 
+      // 3x3 ~1.1 km tile check before computing distance
+      const userTiles = neighbourKeys(origin.lat, origin.lng);
+      const [rx, ry] = tileOf(report.lat, report.lng);
+      const reportTile = report.tile_key ?? tileKey(rx, ry);
+      if (!userTiles.includes(reportTile)) return;
+
       const reportPos: LatLng = { lat: report.lat, lng: report.lng };
       const distance = haversineDistanceMeters(origin, reportPos);
-      const acceptableRadius =
-        overrideRadiusMeters ?? report.alert_radius_m ?? ALERT_RADIUS_METERS;
+      const speedRadius = alertRadiusM(speedRef.current, report.severity);
+      const acceptableRadius = Math.max(
+        overrideRadiusMeters ?? report.alert_radius_m ?? DEFAULT_ALERT_RADIUS_METERS,
+        speedRadius,
+      );
       if (distance > acceptableRadius) return;
 
-      let aheadMatch = false;
-      const heading = headingRef.current;
-      if (heading !== null && !Number.isNaN(heading)) {
-        const bearing = computeBearingDegrees(origin, reportPos);
-        if (!isWithinHeadingCone(heading, bearing, 60)) {
-          return;
-        }
-        aheadMatch = true;
+      if (!isAhead({ ...origin, heading: headingRef.current }, reportPos, 60)) {
+        return;
       }
+
+      // Cap alerts at max 3 per 10 minutes
+      const now = Date.now();
+      alertTimestampsRef.current = alertTimestampsRef.current.filter(
+        (ts) => now - ts < RATE_WINDOW_MS,
+      );
+      if (alertTimestampsRef.current.length >= MAX_ALERTS_PER_10_MIN) {
+        return;
+      }
+      alertTimestampsRef.current.push(now);
+
+      const aheadMatch =
+        headingRef.current !== null && !Number.isNaN(headingRef.current);
 
       const nextAlert: NearbyAlertItem = {
         id: report.id,
@@ -95,13 +140,16 @@ export function useNearbyAlerts(
       setAlerts((prev) => [nextAlert, ...prev]);
 
       const meta = getCategoryMeta(report.category);
+      const distRounded = Math.round(distance);
       void pushSystemNotificationBar({
-        title: `${meta.emoji} ${meta.label} ${Math.round(distance)} m ahead`,
+        title: `${meta.emoji} ${meta.label} ${distRounded} m ahead`,
         body:
           report.ai_description ??
           `Severity S${report.severity}/5 reported nearby. Tap FreeFlow to reroute.`,
         tag: `freeflow-alert-${report.id}`,
       });
+
+      speakAlert(`Caution: ${meta.label} ${distRounded} meters ahead.`);
 
       if ('vibrate' in navigator) {
         navigator.vibrate(180);
@@ -116,7 +164,6 @@ export function useNearbyAlerts(
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) {
-      // Mark pre-existing verified demo reports as seen so only newly verified reports alert
       getDemoReports()
         .filter(isReportVerifiedActive)
         .forEach((r) => seenIdsRef.current.add(r.id));

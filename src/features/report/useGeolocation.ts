@@ -7,6 +7,7 @@ export function useGeolocation(): GeoState {
   const [lat, setLat] = useState<number | null>(null);
   const [lng, setLng] = useState<number | null>(null);
   const [accuracy, setAccuracy] = useState<number | null>(null);
+  const [speed, setSpeed] = useState<number | null>(null);
   const [status, setStatus] = useState<GeoStatus>('improving');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -35,6 +36,11 @@ export function useGeolocation(): GeoState {
       setLat(pos.coords.latitude);
       setLng(pos.coords.longitude);
       setAccuracy(nextAcc);
+      setSpeed(
+        typeof pos.coords.speed === 'number' && !Number.isNaN(pos.coords.speed)
+          ? pos.coords.speed
+          : null,
+      );
 
       if (nextAcc <= ACCURACY_THRESHOLD_METERS) {
         setStatus('ready');
@@ -83,6 +89,7 @@ export function useGeolocation(): GeoState {
     lat,
     lng,
     accuracy,
+    speed,
     status,
     errorMessage,
     retry: startTracking,

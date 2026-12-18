@@ -4,7 +4,7 @@ import { CheckIcon, GpsPinIcon } from '../../components/Icons';
 import { getCategoryMeta } from '../../config/categories';
 import { useApp } from '../../core/AppContext';
 import { awardCitizenPoints } from '../../core/rewardsStore';
-import type { CategoryId } from '../../core/types';
+import type { CategoryId, LanesBlocked } from '../../core/types';
 import { CameraCapture } from './CameraCapture';
 import { CategoryChips } from './CategoryChips';
 import { useGeolocation } from './useGeolocation';
@@ -17,8 +17,12 @@ export function ReportScreen() {
   const [photoBlob, setPhotoBlob] = useState<Blob | null>(null);
   const [confirmedPhoto, setConfirmedPhoto] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<CategoryId | null>(null);
+  const [userLanesBlocked, setUserLanesBlocked] = useState<LanesBlocked>('unknown');
+  const [passengerConfirmed, setPassengerConfirmed] = useState(false);
 
   const geo = useGeolocation();
+  const isMovingFast =
+    geo.speed !== undefined && geo.speed !== null && geo.speed > 5.5;
 
   const { state, error, result, canSubmit, submit, reset } = useReportSubmit({
     photoBlob,
@@ -28,6 +32,7 @@ export function ReportScreen() {
     accuracy: geo.accuracy,
     gpsStatus: geo.status,
     selectedCategory,
+    userLanesBlocked,
     userId: user.id,
   });
 
@@ -39,6 +44,8 @@ export function ReportScreen() {
   const handleRetake = () => {
     setPhotoBlob(null);
     setConfirmedPhoto(false);
+    setUserLanesBlocked('unknown');
+    setPassengerConfirmed(false);
     reset();
   };
 
@@ -94,6 +101,8 @@ export function ReportScreen() {
                 setPhotoBlob(null);
                 setConfirmedPhoto(false);
                 setSelectedCategory(null);
+                setUserLanesBlocked('unknown');
+                setPassengerConfirmed(false);
                 reset();
               }}
               className="glass-control spring-press w-full rounded-full py-3 text-sm font-semibold text-slate-800"
@@ -193,6 +202,55 @@ export function ReportScreen() {
             onSelect={(cat) => setSelectedCategory(cat)}
           />
 
+          {/* Quick 1-Tap Road Blocked Check */}
+          <div className="mt-3.5">
+            <p className="text-primary-ink mb-1.5 text-xs font-semibold uppercase tracking-wider">
+              Is the road blocked?
+            </p>
+            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Road blockage extent">
+              {(
+                [
+                  { id: 'full', label: 'Fully' },
+                  { id: 'partial', label: 'Partly' },
+                  { id: 'none', label: 'No' },
+                ] as const
+              ).map((opt) => {
+                const selected = userLanesBlocked === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() =>
+                      setUserLanesBlocked((prev) =>
+                        prev === opt.id ? 'unknown' : opt.id,
+                      )
+                    }
+                    className={`spring-press min-h-[40px] rounded-full border text-xs font-bold transition ${
+                      selected
+                        ? 'border-sky-600 bg-sky-600 text-white shadow-sm'
+                        : 'glass-control text-primary-ink hover:bg-white/60'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {isMovingFast ? (
+            <label className="mt-3 flex cursor-pointer items-center gap-2.5 rounded-2xl border border-amber-300/80 bg-amber-50/90 px-3.5 py-2.5 text-xs font-semibold text-amber-950">
+              <input
+                type="checkbox"
+                checked={passengerConfirmed}
+                onChange={(e) => setPassengerConfirmed(e.target.checked)}
+                className="h-4 w-4 accent-sky-600"
+              />
+              <span>Moving fast (~{Math.round((geo.speed ?? 0) * 3.6)} km/h) — confirm I&apos;m a passenger</span>
+            </label>
+          ) : null}
+
           {error ? (
             <div className="mt-3 rounded-2xl border border-rose-300 bg-rose-50/90 px-3.5 py-2.5 text-xs font-medium text-rose-800">
               {error}
@@ -203,7 +261,7 @@ export function ReportScreen() {
             <button
               type="button"
               onClick={() => void handleSubmitTap()}
-              disabled={!canSubmit}
+              disabled={!canSubmit || (isMovingFast && !passengerConfirmed)}
               className="spring-press flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-sky-600 to-blue-600 py-4 text-sm font-bold text-white shadow-xl shadow-sky-600/30 transition disabled:cursor-not-allowed disabled:opacity-45"
             >
               {state === 'uploading' ? (
@@ -213,6 +271,8 @@ export function ReportScreen() {
                 </>
               ) : geo.status !== 'ready' ? (
                 <span>Waiting for GPS lock (&lt; 100 m)…</span>
+              ) : isMovingFast && !passengerConfirmed ? (
+                <span>Confirm passenger safety to report</span>
               ) : (
                 <span>Save Photo &amp; Report</span>
               )}

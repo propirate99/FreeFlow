@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
+import { haversineDistanceMeters } from '../../core/geo';
 import { isSupabaseConfigured, supabase } from '../../core/supabase';
+import { coarse } from '../../core/tiles';
 import type { LatLng } from '../../core/types';
+import { getStoredConsent } from '../privacy/PrivacyConsentModal';
 
 const ANON_USER_KEY = 'freeflow_anon_user_uuid';
 const UPSERT_THROTTLE_MS = 30_000;
+const MIN_MOVE_METERS = 100;
 
 export function getOrCreateAnonymousUserId(): string {
   try {
@@ -23,15 +27,18 @@ export function getOrCreateAnonymousUserId(): string {
 export interface SharedLocationState {
   position: LatLng | null;
   heading: number | null;
+  speed: number | null;
   permissionDenied: boolean;
 }
 
 export function useLocationSharing(enabled = true): SharedLocationState {
   const [position, setPosition] = useState<LatLng | null>(null);
   const [heading, setHeading] = useState<number | null>(null);
+  const [speed, setSpeed] = useState<number | null>(null);
   const [permissionDenied, setPermissionDenied] = useState(false);
 
   const lastUpsertAtRef = useRef<number>(0);
+  const lastUploadedPosRef = useRef<LatLng | null>(null);
 
   useEffect(() => {
     if (!enabled || !('geolocation' in navigator)) return;
@@ -42,18 +49,33 @@ export function useLocationSharing(enabled = true): SharedLocationState {
       lat: number,
       lng: number,
       nextHeading: number | null,
+      nextSpeed: number | null,
     ) => {
+      const consent = getStoredConsent();
+      if (!consent.locationSharing) return;
       if (!isSupabaseConfigured || !supabase) return;
+
       const now = Date.now();
-      if (now - lastUpsertAtRef.current < UPSERT_THROTTLE_MS) return;
+      const elapsed = now - lastUpsertAtRef.current;
+      const movedMeters = lastUploadedPosRef.current
+        ? haversineDistanceMeters(lastUploadedPosRef.current, { lat, lng })
+        : Infinity;
+
+      // Adaptive privacy & scale upload: only write when moved > 100 m or >= 30 s elapsed
+      if (movedMeters <= MIN_MOVE_METERS && elapsed < UPSERT_THROTTLE_MS) {
+        return;
+      }
+
       lastUpsertAtRef.current = now;
+      lastUploadedPosRef.current = { lat, lng };
 
       try {
         await supabase.rpc('upsert_location', {
           p_user: userId,
-          p_lat: lat,
-          p_lng: lng,
+          p_lat: coarse(lat),
+          p_lng: coarse(lng),
           p_heading: nextHeading,
+          p_speed: nextSpeed,
         });
       } catch {
         // Ignore network / unmigrated RPC failures for background location sharing
@@ -72,10 +94,16 @@ export function useLocationSharing(enabled = true): SharedLocationState {
           typeof rawHeading === 'number' && !Number.isNaN(rawHeading)
             ? rawHeading
             : null;
+        const rawSpeed = pos.coords.speed;
+        const validSpeed =
+          typeof rawSpeed === 'number' && !Number.isNaN(rawSpeed) && rawSpeed >= 0
+            ? rawSpeed
+            : null;
 
         setPosition(nextPos);
         setHeading(validHeading);
-        void maybeUpsert(nextPos.lat, nextPos.lng, validHeading);
+        setSpeed(validSpeed);
+        void maybeUpsert(nextPos.lat, nextPos.lng, validHeading, validSpeed);
       },
       (err) => {
         if (err.code === err.PERMISSION_DENIED) {
@@ -90,5 +118,5 @@ export function useLocationSharing(enabled = true): SharedLocationState {
     };
   }, [enabled]);
 
-  return { position, heading, permissionDenied };
+  return { position, heading, speed, permissionDenied };
 }

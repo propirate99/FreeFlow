@@ -32,6 +32,8 @@ export type Department =
 
 export type ReportType = 'blockage' | 'cleanliness';
 
+export type LanesBlocked = 'none' | 'partial' | 'full' | 'unknown';
+export type ExtentSize = 'small' | 'medium' | 'large';
 export type AiStatus = 'pending' | 'processing' | 'completed' | 'failed' | 'rejected';
 export type ReportStatus =
   | 'pending_ai'
@@ -127,6 +129,18 @@ export type Report = {
   analyzed_at?: string | null;
   notified_at?: string | null;
   alert_radius_m?: number;
+  confidence?: number;
+  lanes_blocked?: LanesBlocked;
+  extent?: ExtentSize | null;
+  likely_temporary?: boolean;
+  needs_confirmation?: boolean;
+  expires_at?: string | null;
+  last_confirmed_at?: string | null;
+  confirm_count?: number;
+  deny_count?: number;
+  verified?: boolean;
+  resolution_source?: string | null;
+  tile_key?: string | null;
 };
 
 export type ReportRow = {
@@ -142,6 +156,18 @@ export type ReportRow = {
   type: ReportType;
   severity: number;
   is_real?: boolean;
+  confidence?: number;
+  lanes_blocked?: LanesBlocked;
+  extent?: ExtentSize | null;
+  likely_temporary?: boolean;
+  needs_confirmation?: boolean;
+  expires_at?: string | null;
+  last_confirmed_at?: string | null;
+  confirm_count?: number;
+  deny_count?: number;
+  verified?: boolean;
+  resolution_source?: string | null;
+  tile_key?: string | null;
   ai_description: string | null;
   ai_source?: string | null;
   ai_status?: AiStatus;
@@ -179,6 +205,18 @@ export type ReportInsert = {
   type: ReportType;
   severity?: number;
   is_real?: boolean;
+  confidence?: number;
+  lanes_blocked?: LanesBlocked;
+  extent?: ExtentSize | null;
+  likely_temporary?: boolean;
+  needs_confirmation?: boolean;
+  expires_at?: string | null;
+  last_confirmed_at?: string | null;
+  confirm_count?: number;
+  deny_count?: number;
+  verified?: boolean;
+  resolution_source?: string | null;
+  tile_key?: string | null;
   ai_description?: string | null;
   ai_source?: string | null;
   ai_status?: AiStatus;
@@ -210,6 +248,17 @@ export type ReportUpdate = {
   ai_status?: AiStatus;
   ai_source?: string | null;
   is_real?: boolean;
+  confidence?: number;
+  lanes_blocked?: LanesBlocked;
+  extent?: ExtentSize | null;
+  likely_temporary?: boolean;
+  needs_confirmation?: boolean;
+  expires_at?: string | null;
+  last_confirmed_at?: string | null;
+  confirm_count?: number;
+  deny_count?: number;
+  verified?: boolean;
+  resolution_source?: string | null;
   road_blocked?: boolean;
   user_hint_category?: string | null;
   analyzed_at?: string | null;
@@ -299,6 +348,42 @@ export type Database = {
         Update: Partial<AreaNotificationRow>;
         Relationships: [];
       };
+      route_watches: {
+        Row: {
+          client_id: string;
+          polyline: LatLng[];
+          active_until: string;
+          created_at: string;
+        };
+        Insert: {
+          client_id: string;
+          polyline: LatLng[];
+          active_until: string;
+        };
+        Update: {
+          polyline?: LatLng[];
+          active_until?: string;
+        };
+        Relationships: [];
+      };
+      push_subscriptions: {
+        Row: {
+          client_id: string;
+          subscription: Record<string, unknown>;
+          geom?: string | null;
+          created_at: string;
+        };
+        Insert: {
+          client_id: string;
+          subscription: Record<string, unknown>;
+          geom?: string | null;
+        };
+        Update: {
+          subscription?: Record<string, unknown>;
+          geom?: string | null;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       reports_view: {
@@ -339,6 +424,21 @@ export type Database = {
           p_lat: number;
           p_lng: number;
           p_heading?: number | null;
+          p_speed?: number | null;
+        };
+        Returns: undefined;
+      };
+      vote_report: {
+        Args: {
+          p_id: string;
+          p_client: string;
+          p_vote: 'still_there' | 'cleared';
+        };
+        Returns: ReportRow;
+      };
+      delete_my_data: {
+        Args: {
+          p_client_id: string;
         };
         Returns: undefined;
       };
@@ -456,6 +556,7 @@ export interface GeoState {
   lat: number | null;
   lng: number | null;
   accuracy: number | null;
+  speed?: number | null;
   status: GeoStatus;
   errorMessage: string | null;
   retry: () => void;
@@ -470,6 +571,7 @@ export interface SubmitReportInput {
   lng: number;
   accuracy: number;
   category?: CategoryId | null;
+  user_lanes_blocked?: LanesBlocked;
   image_hash?: string;
   client_id?: string;
 }

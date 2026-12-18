@@ -25,6 +25,7 @@ export async function captureVideoSnapshot(
   }
 
   ctx.drawImage(video, 0, 0, width, height);
+  // TODO: Optional on-device MediaPipe/TFJS face & number-plate blur before upload (canvas re-encode already strips EXIF metadata)
 
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(

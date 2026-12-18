@@ -16,7 +16,8 @@
     "test": "vitest run",
     "seed": "tsx scripts/seed.ts",
     "simulate": "tsx scripts/simulate-reports.ts",
-    "reset": "tsx scripts/reset.ts"
+    "reset": "tsx scripts/reset.ts",
+    "load:sim": "tsx scripts/load-sim.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.47.10",

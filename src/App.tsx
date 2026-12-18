@@ -11,6 +11,7 @@ import { bootstrapFeatures } from './core/bootstrapFeatures';
 import { getFeatures } from './core/registry';
 import { useAdminReports } from './features/admin/useAdminReports';
 import { LiveMapScreen } from './features/map/LiveMapScreen';
+import { PrivacyConsentModal } from './features/privacy/PrivacyConsentModal';
 
 const HomeDashboard = lazy(() =>
   import('./features/home/HomeDashboard').then((m) => ({ default: m.HomeDashboard })),
@@ -38,6 +39,9 @@ const SettingsScreen = lazy(() =>
 );
 const LoginScreen = lazy(() =>
   import('./features/auth/LoginScreen').then((m) => ({ default: m.LoginScreen })),
+);
+const PrivacyPage = lazy(() =>
+  import('./features/privacy/PrivacyPage').then((m) => ({ default: m.PrivacyPage })),
 );
 
 bootstrapFeatures();
@@ -93,6 +97,7 @@ function AppRoutes() {
           <Route path="/offers" element={<BusinessPortalScreen />} />
           <Route path="/activity" element={<ActivityScreen />} />
           <Route path="/settings" element={<SettingsScreen />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/login" element={<LoginScreen />} />
           {dynamicRoutes.map((routeDef) => (
             <Route key={routeDef.path} path={routeDef.path} element={routeDef.element} />
@@ -100,6 +105,7 @@ function AppRoutes() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
+      <PrivacyConsentModal />
       <CommandBarModal reports={reports} />
     </AppShell>
   );

@@ -171,9 +171,11 @@ export function ReportTable({
               <th className="px-3 py-3.5">{headerBtn('Category', 'category')}</th>
               <th className="px-3 py-3.5">{headerBtn('Severity', 'severity')}</th>
               <th className="px-3 py-3.5">{headerBtn('Priority', 'priority')}</th>
+              <th className="px-3 py-3.5">Trust &amp; Votes</th>
               <th className="px-3 py-3.5">{headerBtn('Cluster', 'cluster_count')}</th>
               <th className="px-3 py-3.5">Department</th>
               <th className="px-3 py-3.5">{headerBtn('Status', 'status')}</th>
+              <th className="px-3 py-3.5">Source</th>
               <th className="px-3 py-3.5">{headerBtn('Age', 'created_at')}</th>
               <th className="px-4 py-3.5">SLA & Actions</th>
             </tr>
@@ -239,6 +241,24 @@ export function ReportTable({
                   </td>
 
                   <td className="px-3 py-3">
+                    <div className="flex flex-col gap-0.5">
+                      <span
+                        className={`inline-flex w-fit rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          report.verified || report.cluster_count >= 2
+                            ? 'bg-emerald-500/15 text-emerald-800'
+                            : 'bg-amber-500/15 text-amber-800'
+                        }`}
+                      >
+                        {Math.round((report.confidence ?? 0.5) * 100)}%
+                        {report.verified || report.cluster_count >= 2 ? ' ✓' : ''}
+                      </span>
+                      <span className="text-secondary-ink text-[10px] tabular-nums">
+                        👍 {report.confirm_count ?? 0} / ✅ {report.deny_count ?? 0}
+                      </span>
+                    </div>
+                  </td>
+
+                  <td className="px-3 py-3">
                     <span className="glass-control inline-flex min-w-[28px] justify-center rounded-full px-2 py-0.5 text-[11px] font-bold text-slate-800">
                       {report.cluster_count}
                     </span>
@@ -253,6 +273,12 @@ export function ReportTable({
 
                   <td className="px-3 py-3">
                     <StatusBadge status={report.status} />
+                  </td>
+
+                  <td className="px-3 py-3">
+                    <span className="text-secondary-ink text-[11px] font-medium capitalize">
+                      {report.resolution_source ?? (report.status === 'resolved' ? 'admin' : '—')}
+                    </span>
                   </td>
 
                   <td className="px-3 py-3">

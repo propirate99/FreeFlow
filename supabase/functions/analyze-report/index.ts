@@ -30,6 +30,7 @@ interface AnalyzeRequest {
   lng?: number;
   accuracy?: number;
   category?: string;
+  user_lanes_blocked?: 'none' | 'partial' | 'full' | 'unknown';
   image_hash?: string;
   client_id?: string;
   mock_fake?: boolean;
@@ -60,6 +61,7 @@ Deno.serve(async (req: Request) => {
     lng,
     accuracy,
     category,
+    user_lanes_blocked,
     image_hash,
     client_id,
     mock_fake,
@@ -129,13 +131,19 @@ Deno.serve(async (req: Request) => {
   let analysis: AnalysisResult;
 
   if (useMockOnly) {
-    analysis = analyzeMock(category, mock_fake === true);
+    analysis = analyzeMock(category, mock_fake === true, user_lanes_blocked);
   } else {
     try {
-      analysis = await analyzeWithGemini(image_url, inlineImage, category, mimeType);
+      analysis = await analyzeWithGemini(
+        image_url,
+        inlineImage,
+        category,
+        mimeType,
+        user_lanes_blocked,
+      );
     } catch (err) {
       console.warn('Gemini failed or timed out, falling back to mock:', err);
-      analysis = analyzeMock(category, false);
+      analysis = analyzeMock(category, false, user_lanes_blocked);
     }
   }
 
@@ -196,6 +204,12 @@ Deno.serve(async (req: Request) => {
       .from('reports')
       .insert({
         ...baseRow,
+        confidence: analysis.confidence,
+        lanes_blocked: analysis.lanes_blocked,
+        extent: analysis.extent,
+        likely_temporary: analysis.likely_temporary,
+        needs_confirmation: analysis.needs_confirmation,
+        verified: analysis.confidence >= 0.7 && !analysis.needs_confirmation,
         road_blocked: analysis.road_blocked,
         reward_points: 25,
         worker_payout_inr: 200 + analysis.severity * 150,
@@ -232,6 +246,11 @@ Deno.serve(async (req: Request) => {
         ...inserted,
         report: { ...inserted, lat, lng },
         ...legacyResult,
+        lanes_blocked: analysis.lanes_blocked,
+        extent: analysis.extent,
+        confidence: analysis.confidence,
+        likely_temporary: analysis.likely_temporary,
+        needs_confirmation: analysis.needs_confirmation,
         road_blocked: analysis.road_blocked,
         ai_source: analysis.ai_source,
       },
@@ -241,6 +260,11 @@ Deno.serve(async (req: Request) => {
 
   return jsonResponse({
     ...legacyResult,
+    lanes_blocked: analysis.lanes_blocked,
+    extent: analysis.extent,
+    confidence: analysis.confidence,
+    likely_temporary: analysis.likely_temporary,
+    needs_confirmation: analysis.needs_confirmation,
     road_blocked: analysis.road_blocked,
     ai_source: analysis.ai_source,
     canonical_category: analysis.category,

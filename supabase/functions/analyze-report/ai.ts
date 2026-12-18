@@ -2,6 +2,8 @@ import {
   ALLOWED_CATEGORIES,
   type AnalysisResult,
   type CanonicalCategory,
+  type ExtentSize,
+  type LanesBlocked,
   type ReportType,
   normalizeCategory,
 } from './mock.ts';
@@ -9,13 +11,17 @@ import {
 const GEMINI_TIMEOUT_MS = 8_000;
 const DEFAULT_AI_MODEL = 'gemini-3.5-flash-lite';
 
-const PROMPT = `You analyse a street photo reported by a citizen in an Indian city.
+const PROMPT = `You assess a citizen's street photo from an Indian city. Be conservative: if unsure, say so.
 Return JSON only:
-- category: tree | accident | construction | event | drainage | waste | damage
-- type: blockage | cleanliness
-- severity: 1-5 (5 = road fully blocked or people at risk)
-- is_real_scene: false if this is a photo of a screen, a screenshot, a stock or AI-generated image, or has no street scene
-- road_blocked: true | false
+- category: tree|accident|construction|event|drainage|waste|damage
+- type: blockage|cleanliness
+- lanes_blocked: none|partial|full|unknown (only "full" if the whole carriageway is clearly obstructed)
+- extent: small|medium|large (share of the road or area affected, no metres)
+- severity: 1-5
+- confidence: 0-1 (how sure you are that this is a real, current problem on a road)
+- is_real_scene: false for screens, screenshots, stock or AI-generated images
+- likely_temporary: true if it looks short-lived (crowd, stopped vehicle, procession)
+- needs_confirmation: true if confidence < 0.7 or the road relationship is unclear
 - description: one short sentence`;
 
 interface GeminiResponse {
@@ -31,13 +37,21 @@ interface GeminiResponse {
 interface RawGeminiJson {
   category?: unknown;
   type?: unknown;
+  lanes_blocked?: unknown;
+  extent?: unknown;
   severity?: unknown;
+  confidence?: unknown;
   is_real_scene?: unknown;
   is_real?: unknown;
+  likely_temporary?: unknown;
+  needs_confirmation?: unknown;
   road_blocked?: unknown;
   description?: unknown;
   ai_description?: unknown;
 }
+
+const VALID_LANES: readonly LanesBlocked[] = ['none', 'partial', 'full', 'unknown'];
+const VALID_EXTENTS: readonly ExtentSize[] = ['small', 'medium', 'large'];
 
 function bytesToBase64(bytes: Uint8Array): string {
   const chunkSize = 0x8000;
@@ -77,7 +91,10 @@ export async function resolveImageBase64(
   throw new Error('No image_base64 or valid HTTP image_url supplied');
 }
 
-function validateGeminiJson(raw: RawGeminiJson): AnalysisResult {
+function validateGeminiJson(
+  raw: RawGeminiJson,
+  userLanesBlocked?: LanesBlocked,
+): AnalysisResult {
   const canonical = normalizeCategory(raw.category);
   if (!canonical) {
     throw new Error('Invalid category returned by Gemini');
@@ -86,10 +103,37 @@ function validateGeminiJson(raw: RawGeminiJson): AnalysisResult {
   const validType: ReportType =
     raw.type === 'cleanliness' ? 'cleanliness' : 'blockage';
 
+  const lanes_blocked: LanesBlocked = VALID_LANES.includes(
+    raw.lanes_blocked as LanesBlocked,
+  )
+    ? (raw.lanes_blocked as LanesBlocked)
+    : 'unknown';
+
+  const extent: ExtentSize = VALID_EXTENTS.includes(raw.extent as ExtentSize)
+    ? (raw.extent as ExtentSize)
+    : 'medium';
+
   const sev = Number(raw.severity);
   const clampedSeverity = (
     Number.isFinite(sev) ? Math.min(5, Math.max(1, Math.round(sev))) : 3
   ) as 1 | 2 | 3 | 4 | 5;
+
+  const rawConf = Number(raw.confidence ?? 0.65);
+  let confidence = Number.isFinite(rawConf)
+    ? Math.min(1, Math.max(0, rawConf))
+    : 0.65;
+
+  let needs_confirmation = Boolean(raw.needs_confirmation ?? confidence < 0.7);
+
+  if (
+    userLanesBlocked &&
+    userLanesBlocked !== 'unknown' &&
+    lanes_blocked !== 'unknown' &&
+    userLanesBlocked !== lanes_blocked
+  ) {
+    confidence = Math.max(0, Number((confidence - 0.2).toFixed(2)));
+    needs_confirmation = true;
+  }
 
   const isRealScene =
     typeof raw.is_real_scene === 'boolean'
@@ -97,6 +141,10 @@ function validateGeminiJson(raw: RawGeminiJson): AnalysisResult {
       : typeof raw.is_real === 'boolean'
         ? raw.is_real
         : true;
+
+  const likely_temporary = Boolean(
+    raw.likely_temporary ?? (canonical === 'event' || canonical === 'accident'),
+  );
 
   const rawDescription =
     typeof raw.description === 'string'
@@ -108,12 +156,17 @@ function validateGeminiJson(raw: RawGeminiJson): AnalysisResult {
   return {
     category: canonical as CanonicalCategory,
     type: validType,
+    lanes_blocked,
+    extent,
     severity: clampedSeverity,
+    confidence,
     is_real_scene: isRealScene,
+    likely_temporary,
+    needs_confirmation,
     road_blocked:
       typeof raw.road_blocked === 'boolean'
         ? raw.road_blocked
-        : validType === 'blockage',
+        : lanes_blocked === 'full' || lanes_blocked === 'partial',
     description: rawDescription.trim() || 'Street hazard detected.',
     ai_source: 'gemini',
   };
@@ -124,6 +177,7 @@ export async function analyzeWithGemini(
   inlineBase64?: string,
   hintCategory?: string,
   fallbackMimeType = 'image/jpeg',
+  userLanesBlocked?: LanesBlocked,
 ): Promise<AnalysisResult> {
   const apiKey = Deno.env.get('GEMINI_API_KEY');
   if (!apiKey) {
@@ -162,7 +216,10 @@ export async function analyzeWithGemini(
               {
                 text:
                   PROMPT +
-                  (hintCategory ? `\nUser hint category: ${hintCategory}` : ''),
+                  (hintCategory ? `\nUser hint category: ${hintCategory}` : '') +
+                  (userLanesBlocked
+                    ? `\nUser road-blocked answer: ${userLanesBlocked}`
+                    : ''),
               },
               {
                 inline_data: {
@@ -181,17 +238,28 @@ export async function analyzeWithGemini(
             properties: {
               category: { type: 'STRING', enum: [...ALLOWED_CATEGORIES] },
               type: { type: 'STRING', enum: ['blockage', 'cleanliness'] },
+              lanes_blocked: {
+                type: 'STRING',
+                enum: ['none', 'partial', 'full', 'unknown'],
+              },
+              extent: { type: 'STRING', enum: ['small', 'medium', 'large'] },
               severity: { type: 'INTEGER' },
+              confidence: { type: 'NUMBER' },
               is_real_scene: { type: 'BOOLEAN' },
-              road_blocked: { type: 'BOOLEAN' },
+              likely_temporary: { type: 'BOOLEAN' },
+              needs_confirmation: { type: 'BOOLEAN' },
               description: { type: 'STRING' },
             },
             required: [
               'category',
               'type',
+              'lanes_blocked',
+              'extent',
               'severity',
+              'confidence',
               'is_real_scene',
-              'road_blocked',
+              'likely_temporary',
+              'needs_confirmation',
               'description',
             ],
           },
@@ -210,7 +278,7 @@ export async function analyzeWithGemini(
     }
 
     const parsed = JSON.parse(rawText) as RawGeminiJson;
-    return validateGeminiJson(parsed);
+    return validateGeminiJson(parsed, userLanesBlocked);
   } finally {
     clearTimeout(timeoutId);
   }

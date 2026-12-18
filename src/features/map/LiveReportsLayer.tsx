@@ -2,6 +2,7 @@ import L from 'leaflet';
 import { Marker } from 'react-leaflet';
 import { getCategoryMeta, ROUTE_COLORS } from '../../config/categories';
 import type { Report } from '../../core/types';
+import { reportWeight } from '../routing/reportWeight';
 
 interface LiveReportsLayerProps {
   reports: Report[];
@@ -17,11 +18,22 @@ function buildPinIcon(report: Report, isBlocking: boolean, isSelected: boolean):
     ? `<span class="ff-pin-pulse" style="border-color:${ROUTE_COLORS.blockingPulse};"></span>`
     : '';
 
+  const isUnverified =
+    report.verified === false ||
+    (typeof report.confidence === 'number' &&
+      report.confidence < 0.7 &&
+      !report.verified &&
+      report.cluster_count < 2);
+  const weight = reportWeight(report);
+  const isFading = weight < 0.45;
+  const borderStyle = isUnverified ? `2.5px dashed #F59E0B` : `2.5px solid ${ROUTE_COLORS.pinBorder}`;
+  const opacity = isFading ? '0.62' : '1';
+
   return L.divIcon({
     className: 'ff-live-pin-wrapper',
     iconSize: L.point(38, 38),
     iconAnchor: L.point(19, 19),
-    html: `<div class="relative flex h-[38px] w-[38px] items-center justify-center">
+    html: `<div class="relative flex h-[38px] w-[38px] items-center justify-center" style="opacity:${opacity};">
       ${pulseRing}
       <div style="
         position:relative;
@@ -34,7 +46,7 @@ function buildPinIcon(report: Report, isBlocking: boolean, isSelected: boolean):
         align-items:center;
         justify-content:center;
         font-size:17px;
-        border:2.5px solid ${ROUTE_COLORS.pinBorder};
+        border:${borderStyle};
         box-shadow:0 6px 14px rgba(15, 23, 42, 0.28);
       ">${meta.emoji}</div>
     </div>`,
@@ -130,9 +142,28 @@ export function ReportBottomSheet({ report, onClose }: ReportBottomSheetProps) {
               >
                 Severity {report.severity}/5
               </span>
+              {report.verified || report.cluster_count >= 2 ? (
+                <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                  ✓ Verified
+                </span>
+              ) : (report.confidence ?? 0.5) < 0.7 ? (
+                <span className="rounded-full border border-dashed border-amber-400 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                  Unverified
+                </span>
+              ) : null}
+              {typeof report.confidence === 'number' ? (
+                <span className="glass-control rounded-full px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                  {Math.round(report.confidence * 100)}% AI
+                </span>
+              ) : null}
               {report.department ? (
                 <span className="glass-control rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-slate-800">
                   {report.department}
+                </span>
+              ) : null}
+              {(report.confirm_count ?? 0) > 0 || (report.deny_count ?? 0) > 0 ? (
+                <span className="glass-control rounded-full px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                  👍 {report.confirm_count ?? 0} • ✅ {report.deny_count ?? 0}
                 </span>
               ) : null}
             </div>

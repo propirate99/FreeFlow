@@ -1,6 +1,10 @@
 import { useMemo, useState } from 'react';
 import type { LatLng, Report, RoutingMode, ScoredRoute } from '../../core/types';
 import {
+  ensureWebPushSubscribed,
+  saveWatchedRoute,
+} from '../alerts/webPush';
+import {
   CleanRouteBadge,
   countWasteSpotsByRoute,
   getCleanestRouteIds,
@@ -86,12 +90,22 @@ export function RouteSummary({
       ? buildAppleMapsUrl(resolvedOrigin, resolvedDest, bestRoute.geometry)
       : null;
 
+  const handleCompanionMapsLaunch = () => {
+    if (onWatchRoute) {
+      onWatchRoute(bestRoute);
+    } else {
+      void saveWatchedRoute(bestRoute.geometry);
+    }
+    void ensureWebPushSubscribed(resolvedOrigin);
+  };
+
   const googleBtn = googleMapsHref ? (
     <a
       key="gmaps"
       href={googleMapsHref}
       target="_blank"
       rel="noopener noreferrer"
+      onClick={handleCompanionMapsLaunch}
       className={`spring-press inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
         preferredPlatform === 'google'
           ? 'bg-sky-600 text-white shadow-sm hover:bg-sky-700'
@@ -108,6 +122,7 @@ export function RouteSummary({
       href={appleMapsHref}
       target="_blank"
       rel="noopener noreferrer"
+      onClick={handleCompanionMapsLaunch}
       className={`spring-press inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
         preferredPlatform === 'apple'
           ? 'bg-slate-900 text-white shadow-sm hover:bg-slate-800'

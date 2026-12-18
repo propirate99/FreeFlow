@@ -7,6 +7,12 @@ import {
 import { getOrCreateAnonymousUserId, useLocationSharing } from './useLocationSharing';
 import { useNearbyAlerts } from './useNearbyAlerts';
 
+import {
+  ensureWebPushSubscribed,
+  isIosSafariNotInstalled,
+  saveWatchedRoute,
+} from './webPush';
+
 export function registerAlertsFeature() {
   registerFeature({
     id: 'alerts',
@@ -19,9 +25,12 @@ export function registerAlertsFeature() {
 
 export {
   AlertBanner,
+  ensureWebPushSubscribed,
   getOrCreateAnonymousUserId,
+  isIosSafariNotInstalled,
   pushSystemNotificationBar,
   requestNotificationBarPermission,
+  saveWatchedRoute,
   useLocationSharing,
   useNearbyAlerts,
 };

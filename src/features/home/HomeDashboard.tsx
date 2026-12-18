@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { GlassCardSkeleton } from '../../components/GlassSkeleton';
 import { CameraIcon, LogoutIcon, RouteCompassIcon, SearchIcon } from '../../components/Icons';
+import { PrivacySafeImage } from '../../components/PrivacySafeImage';
 import { getCategoryMeta } from '../../config/categories';
 import { useApp } from '../../core/AppContext';
 import { formatDurationCompact } from '../../core/formatDuration';
@@ -217,10 +218,9 @@ export function HomeDashboard() {
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
-                      <img
-                        src={report.image_url}
-                        alt={meta.label}
-                        className="h-12 w-12 rounded-2xl border border-white/60 object-cover"
+                      <PrivacySafeImage
+                        report={report}
+                        className="h-12 w-12 shrink-0 rounded-2xl border border-white/60 object-cover"
                       />
                       <div>
                         <h3 className="text-primary-ink text-sm font-bold">

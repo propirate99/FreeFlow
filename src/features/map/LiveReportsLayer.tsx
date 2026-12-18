@@ -1,8 +1,10 @@
 import L from 'leaflet';
 import { Marker } from 'react-leaflet';
+import { PrivacySafeImage } from '../../components/PrivacySafeImage';
 import { getCategoryMeta, ROUTE_COLORS } from '../../config/categories';
 import type { Report } from '../../core/types';
 import { reportWeight } from '../routing/reportWeight';
+import { clusterCoincidentReports } from './pinClustering';
 
 interface LiveReportsLayerProps {
   reports: Report[];
@@ -12,7 +14,12 @@ interface LiveReportsLayerProps {
   onCloseSheet?: () => void;
 }
 
-function buildPinIcon(report: Report, isBlocking: boolean, isSelected: boolean): L.DivIcon {
+function buildPinIcon(
+  report: Report,
+  isBlocking: boolean,
+  isSelected: boolean,
+  stackedCount = 1,
+): L.DivIcon {
   const meta = getCategoryMeta(report.category);
   const pulseRing = isBlocking
     ? `<span class="ff-pin-pulse" style="border-color:${ROUTE_COLORS.blockingPulse};"></span>`
@@ -28,6 +35,27 @@ function buildPinIcon(report: Report, isBlocking: boolean, isSelected: boolean):
   const isFading = weight < 0.45;
   const borderStyle = isUnverified ? `2.5px dashed #F59E0B` : `2.5px solid ${ROUTE_COLORS.pinBorder}`;
   const opacity = isFading ? '0.62' : '1';
+  const countBadge =
+    stackedCount > 1
+      ? `<span style="
+          position:absolute;
+          top:-3px;
+          right:-3px;
+          z-index:3;
+          min-width:16px;
+          height:16px;
+          padding:0 4px;
+          border-radius:9999px;
+          background:#1C1C1E;
+          color:#FFFFFF;
+          font-size:10px;
+          font-weight:700;
+          display:flex;
+          align-items:center;
+          justify-content:center;
+          border:1.5px solid #FFFFFF;
+        ">${stackedCount}</span>`
+      : '';
 
   return L.divIcon({
     className: 'ff-live-pin-wrapper',
@@ -35,6 +63,7 @@ function buildPinIcon(report: Report, isBlocking: boolean, isSelected: boolean):
     iconAnchor: L.point(19, 19),
     html: `<div class="relative flex h-[38px] w-[38px] items-center justify-center" style="opacity:${opacity};">
       ${pulseRing}
+      ${countBadge}
       <div style="
         position:relative;
         z-index:2;
@@ -59,23 +88,24 @@ export function LiveReportsLayer({
   selectedReport,
   onSelectReport,
 }: LiveReportsLayerProps) {
+  const pins = clusterCoincidentReports(
+    reports,
+    blockingReportIds,
+    selectedReport?.id ?? null,
+  );
+
   return (
     <>
-      {reports.map((report) => {
-        const isBlocking = blockingReportIds.has(report.id);
-        const isSelected = selectedReport?.id === report.id;
-
-        return (
-          <Marker
-            key={report.id}
-            position={[report.lat, report.lng]}
-            icon={buildPinIcon(report, isBlocking, isSelected)}
-            eventHandlers={{
-              click: () => onSelectReport(report),
-            }}
-          />
-        );
-      })}
+      {pins.map(({ report, count, hasBlocking, isSelected }) => (
+        <Marker
+          key={report.id}
+          position={[report.lat, report.lng]}
+          icon={buildPinIcon(report, hasBlocking, isSelected, count)}
+          eventHandlers={{
+            click: () => onSelectReport(report),
+          }}
+        />
+      ))}
     </>
   );
 }
@@ -100,9 +130,8 @@ export function ReportBottomSheet({ report, onClose }: ReportBottomSheetProps) {
         <div className="mx-auto mb-3 h-1.5 w-11 rounded-full bg-slate-900/20" />
 
         <div className="flex items-start gap-3.5">
-          <img
-            src={report.image_url}
-            alt={meta.label}
+          <PrivacySafeImage
+            report={report}
             className="h-24 w-28 shrink-0 rounded-2xl border border-white/60 object-cover shadow-sm"
           />
 

@@ -1,5 +1,6 @@
 import { useState, type ChangeEvent } from 'react';
 import { getCategoryMeta } from '../../config/categories';
+import { PrivacySafeImage } from '../../components/PrivacySafeImage';
 import { updateDemoReport } from '../../core/demoStore';
 import { eventBus } from '../../core/eventBus';
 import { isSupabaseConfigured, supabase } from '../../core/supabase';
@@ -146,9 +147,9 @@ export function ResolveModal({
               <p className="text-secondary-ink mb-1 text-[11px] font-semibold uppercase">
                 Before
               </p>
-              <img
-                src={report.image_url}
-                alt="Before clearance"
+              <PrivacySafeImage
+                report={report}
+                allowRevealForAdmin
                 className="h-28 w-full rounded-2xl border border-white/60 object-cover"
               />
             </div>

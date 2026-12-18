@@ -150,9 +150,17 @@ export async function saveReportAsync(
         input.user_lanes_blocked,
         'mock',
       );
+      const shouldRejectDemo =
+        !assessed.is_real_scene ||
+        assessed.person_is_main_subject ||
+        assessed.confidence < 0.45;
       updateDemoReport(reportId, {
-        ai_status: 'completed',
-        status: 'open',
+        ai_status: shouldRejectDemo ? 'rejected' : 'completed',
+        status: shouldRejectDemo ? 'rejected' : 'open',
+        is_real: !shouldRejectDemo,
+        contains_person: assessed.contains_person || assessed.person_is_main_subject,
+        person_is_main_subject: assessed.person_is_main_subject,
+        ...(shouldRejectDemo ? { image_url: null } : {}),
         category: assessed.category,
         type: assessed.type,
         lanes_blocked: assessed.lanes_blocked,

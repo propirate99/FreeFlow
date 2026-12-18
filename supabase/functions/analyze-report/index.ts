@@ -12,6 +12,14 @@ import {
 
 const RATE_LIMIT_MAX_PER_10_MIN = 5;
 
+function extractStoragePath(imageUrl: string | undefined): string | null {
+  if (!imageUrl) return null;
+  const marker = '/storage/v1/object/public/report-images/';
+  const idx = imageUrl.indexOf(marker);
+  if (idx === -1) return null;
+  return decodeURIComponent(imageUrl.slice(idx + marker.length).split('?')[0]);
+}
+
 const CANONICAL_TO_LEGACY_CATEGORY: Record<CanonicalCategory, ReportCategory> = {
   tree: 'fallen_tree',
   accident: 'accident',
@@ -160,26 +168,48 @@ Deno.serve(async (req: Request) => {
     const finalCanonicalCategory = normalizeCategory(category) ?? analysis.category;
     const dept = CATEGORY_MAP[finalCanonicalCategory].department;
 
-    // Hardening Rule 4: Store rejected row and return 422 if AI flags non-real scene
-    if (!analysis.is_real_scene) {
+    // Hardening Rule 4: Reject indoor/human/low-confidence/fake photos and purge raw storage upload
+    const shouldReject =
+      !analysis.is_real_scene ||
+      analysis.person_is_main_subject ||
+      analysis.confidence < 0.45;
+
+    if (shouldReject) {
+      const storagePath = extractStoragePath(image_url);
+      if (storagePath) {
+        await supabase.storage.from('report-images').remove([storagePath]);
+      }
+
       await supabase.from('reports').insert({
-        image_url,
+        image_url: null,
         geom: `SRID=4326;POINT(${lng} ${lat})`,
         gps_accuracy: typeof accuracy === 'number' ? accuracy : 20,
         category: finalCanonicalCategory,
         type: analysis.type,
         severity: 1,
+        confidence: analysis.confidence,
         is_real: false,
+        contains_person: analysis.contains_person || analysis.person_is_main_subject,
+        person_is_main_subject: analysis.person_is_main_subject,
         ai_description: analysis.description,
         department: dept,
         ai_source: analysis.ai_source,
+        ai_status: 'rejected',
         status: 'rejected',
+        priority: 0,
+        reward_points: 0,
+        worker_payout_inr: 0,
+        road_blocked: false,
         image_hash: image_hash ?? null,
         client_id: client_id ?? null,
       });
 
       return jsonResponse(
-        { error: 'AI verification failed: photo does not appear to be a real street scene.' },
+        {
+          error: analysis.person_is_main_subject
+            ? 'Privacy filter: please photograph the outdoor street hazard rather than people or indoor scenes.'
+            : 'AI verification rejected: photo does not depict a real outdoor street hazard.',
+        },
         422,
       );
     }
@@ -192,6 +222,8 @@ Deno.serve(async (req: Request) => {
       type: analysis.type,
       severity: analysis.severity,
       is_real: true,
+      contains_person: analysis.contains_person,
+      person_is_main_subject: false,
       ai_description: analysis.description,
       department: dept,
       ai_source: analysis.ai_source,
@@ -239,6 +271,31 @@ Deno.serve(async (req: Request) => {
         return jsonResponse({ error: 'Duplicate photo hash rejected.' }, 409);
       }
       return jsonResponse({ error: insertError.message }, 500);
+    }
+
+    // Trigger Web Push + route_watches fanout for verified street incidents
+    const supabaseUrl = Deno.env.get('SUPABASE_URL');
+    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    if (supabaseUrl && serviceRoleKey && inserted?.id) {
+      const alertRadiusM = analysis.severity >= 4 ? 1500 : 1000;
+      await fetch(`${supabaseUrl}/functions/v1/notify-nearby`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${serviceRoleKey}`,
+        },
+        body: JSON.stringify({
+          report_id: inserted.id,
+          lat,
+          lng,
+          category: finalCanonicalCategory,
+          severity: analysis.severity,
+          description: analysis.description,
+          alert_radius_m: alertRadiusM,
+        }),
+      }).catch((pushErr) => {
+        console.warn('notify-nearby web push invocation skipped:', pushErr);
+      });
     }
 
     return jsonResponse(

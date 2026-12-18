@@ -1,12 +1,12 @@
-import { lazy, Suspense } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { lazy, Suspense, useEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { AppShell } from './components/AppShell';
 import { CommandBarModal } from './components/CommandBarModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GlassCardSkeleton } from './components/GlassSkeleton';
 import { RequireAdminAuth, RequireUserAuth } from './components/ProtectedRoute';
 import { SplashScreen } from './components/SplashScreen';
-import { AppProvider } from './core/AppContext';
+import { AppProvider, useApp } from './core/AppContext';
 import { bootstrapFeatures } from './core/bootstrapFeatures';
 import { getFeatures } from './core/registry';
 import { useAdminReports } from './features/admin/useAdminReports';
@@ -56,7 +56,33 @@ function RouteLoadingFallback() {
 
 function AppRoutes() {
   const { reports } = useAdminReports();
+  const { user } = useApp();
+  const location = useLocation();
+  const navigate = useNavigate();
   const dynamicRoutes = getFeatures().flatMap((feature) => feature.routes);
+
+  // Bridge hash-style paths (#/login, #/admin, #/report) onto BrowserRouter cleanly
+  useEffect(() => {
+    if (location.hash.startsWith('#/')) {
+      navigate(location.hash.slice(1), { replace: true });
+    }
+  }, [location.hash, navigate]);
+
+  // Restore locked route destination (e.g. /report) after PKCE OAuth lands at root
+  useEffect(() => {
+    if (!user || location.pathname === '/login') return;
+    try {
+      const nextTarget = sessionStorage.getItem('freeflow_auth_next');
+      if (nextTarget && nextTarget.startsWith('/') && !nextTarget.startsWith('//') && nextTarget !== '/login') {
+        sessionStorage.removeItem('freeflow_auth_next');
+        if (nextTarget !== `${location.pathname}${location.search}`) {
+          navigate(nextTarget, { replace: true });
+        }
+      }
+    } catch {
+      // Ignore storage error
+    }
+  }, [user, location.pathname, location.search, navigate]);
 
   return (
     <AppShell>

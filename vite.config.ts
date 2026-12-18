@@ -34,7 +34,8 @@ export default defineConfig({
       base,
       scope: ".",
       registerType: "autoUpdate",
-      includeAssets: ["icons/icon-192.png", "icons/icon-512.png"],
+      devOptions: { enabled: true },
+      includeAssets: ["icons/icon-192.png", "icons/icon-512.png", "push-sw.js"],
       manifest: {
         name: "FreeFlow — Civic Flow & Dispatch",
         short_name: "FreeFlow",
@@ -62,6 +63,7 @@ export default defineConfig({
         ],
       },
       workbox: {
+        importScripts: ["./push-sw.js"],
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
         runtimeCaching: [
           {

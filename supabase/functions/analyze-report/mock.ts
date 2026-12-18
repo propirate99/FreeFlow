@@ -20,6 +20,8 @@ export interface MockAnalysisResult {
   severity: 1 | 2 | 3 | 4 | 5;
   confidence: number;
   is_real_scene: boolean;
+  contains_person: boolean;
+  person_is_main_subject: boolean;
   likely_temporary: boolean;
   needs_confirmation: boolean;
   road_blocked: boolean;
@@ -116,6 +118,8 @@ export const MOCK_RESULTS: Record<CanonicalCategory, MockAnalysisResult> = {
     severity: CATEGORY_MAP.tree.defaultSeverity,
     confidence: 0.78,
     is_real_scene: true,
+    contains_person: false,
+    person_is_main_subject: false,
     likely_temporary: false,
     needs_confirmation: false,
     road_blocked: true,
@@ -129,6 +133,8 @@ export const MOCK_RESULTS: Record<CanonicalCategory, MockAnalysisResult> = {
     severity: CATEGORY_MAP.accident.defaultSeverity,
     confidence: 0.84,
     is_real_scene: true,
+    contains_person: false,
+    person_is_main_subject: false,
     likely_temporary: true,
     needs_confirmation: false,
     road_blocked: true,
@@ -142,6 +148,8 @@ export const MOCK_RESULTS: Record<CanonicalCategory, MockAnalysisResult> = {
     severity: CATEGORY_MAP.construction.defaultSeverity,
     confidence: 0.8,
     is_real_scene: true,
+    contains_person: false,
+    person_is_main_subject: false,
     likely_temporary: false,
     needs_confirmation: false,
     road_blocked: true,
@@ -155,6 +163,8 @@ export const MOCK_RESULTS: Record<CanonicalCategory, MockAnalysisResult> = {
     severity: CATEGORY_MAP.event.defaultSeverity,
     confidence: 0.75,
     is_real_scene: true,
+    contains_person: false,
+    person_is_main_subject: false,
     likely_temporary: true,
     needs_confirmation: false,
     road_blocked: true,
@@ -168,6 +178,8 @@ export const MOCK_RESULTS: Record<CanonicalCategory, MockAnalysisResult> = {
     severity: CATEGORY_MAP.drainage.defaultSeverity,
     confidence: 0.74,
     is_real_scene: true,
+    contains_person: false,
+    person_is_main_subject: false,
     likely_temporary: false,
     needs_confirmation: false,
     road_blocked: false,
@@ -181,6 +193,8 @@ export const MOCK_RESULTS: Record<CanonicalCategory, MockAnalysisResult> = {
     severity: CATEGORY_MAP.waste.defaultSeverity,
     confidence: 0.81,
     is_real_scene: true,
+    contains_person: false,
+    person_is_main_subject: false,
     likely_temporary: false,
     needs_confirmation: false,
     road_blocked: false,
@@ -194,6 +208,8 @@ export const MOCK_RESULTS: Record<CanonicalCategory, MockAnalysisResult> = {
     severity: CATEGORY_MAP.damage.defaultSeverity,
     confidence: 0.72,
     is_real_scene: true,
+    contains_person: false,
+    person_is_main_subject: false,
     likely_temporary: false,
     needs_confirmation: false,
     road_blocked: true,
@@ -234,6 +250,8 @@ export function analyzeMock(
       severity: 1,
       confidence: 0.15,
       is_real_scene: false,
+      contains_person: false,
+      person_is_main_subject: false,
       likely_temporary: false,
       needs_confirmation: true,
       road_blocked: false,

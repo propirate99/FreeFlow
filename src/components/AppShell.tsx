@@ -182,7 +182,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             }`}
           >
             {item.icon}
-            <span className="inline-flex items-center gap-0.5">
+            <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap">
               {item.locked ? <span aria-hidden="true">🔒</span> : null}
               <span>{item.label}</span>
             </span>
@@ -220,7 +220,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             }`}
           >
             {item.icon}
-            <span className="inline-flex items-center gap-0.5">
+            <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap">
               {item.locked ? <span aria-hidden="true">🔒</span> : null}
               <span>{item.label}</span>
             </span>
@@ -298,7 +298,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       : 'text-secondary-ink hover:text-primary-ink'
                   }`}
                 >
-                  <span className="flex items-center gap-3">
+                  <span className="flex shrink-0 items-center gap-3 whitespace-nowrap">
                     <span className={active ? 'text-sky-600' : ''}>{item.icon}</span>
                     <span>{item.label}</span>
                   </span>

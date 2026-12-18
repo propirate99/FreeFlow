@@ -18,8 +18,10 @@ Return JSON only:
 - lanes_blocked: none|partial|full|unknown (only "full" if the whole carriageway is clearly obstructed)
 - extent: small|medium|large (share of the road or area affected, no metres)
 - severity: 1-5
-- confidence: 0-1 (how sure you are that this is a real, current problem on a road)
-- is_real_scene: false for screens, screenshots, stock or AI-generated images
+- confidence: 0-1 (how sure you are that this is a real, current outdoor road problem; < 0.45 if indoor, person portrait, laptop, or not on a road)
+- is_real_scene: false for indoor rooms, laptops, screens, screenshots, stock or AI-generated images, or non-road scenes
+- contains_person: true if ANY human, face, or person appears anywhere in the photo
+- person_is_main_subject: true if the photo is a selfie, portrait, people indoors, or focuses on a person rather than an outdoor street hazard
 - likely_temporary: true if it looks short-lived (crowd, stopped vehicle, procession)
 - needs_confirmation: true if confidence < 0.7 or the road relationship is unclear
 - description: one short sentence`;
@@ -43,6 +45,8 @@ interface RawGeminiJson {
   confidence?: unknown;
   is_real_scene?: unknown;
   is_real?: unknown;
+  contains_person?: unknown;
+  person_is_main_subject?: unknown;
   likely_temporary?: unknown;
   needs_confirmation?: unknown;
   road_blocked?: unknown;
@@ -153,6 +157,17 @@ function validateGeminiJson(
         ? raw.ai_description
         : '';
 
+  const text = rawDescription.trim() || 'Street hazard detected.';
+  const indoorOrPersonText = /\b(indoors|indoor|laptop|selfie|portrait|not related to any road)\b/i.test(
+    text,
+  );
+  const mentionsPersonText = /\b(person|people|human|face|selfie|portrait)\b/i.test(text);
+
+  const person_is_main_subject = Boolean(raw.person_is_main_subject) || indoorOrPersonText;
+  const contains_person =
+    Boolean(raw.contains_person) || person_is_main_subject || mentionsPersonText;
+  const finalRealScene = isRealScene && !person_is_main_subject && !indoorOrPersonText;
+
   return {
     category: canonical as CanonicalCategory,
     type: validType,
@@ -160,14 +175,16 @@ function validateGeminiJson(
     extent,
     severity: clampedSeverity,
     confidence,
-    is_real_scene: isRealScene,
+    is_real_scene: finalRealScene,
+    contains_person,
+    person_is_main_subject,
     likely_temporary,
     needs_confirmation,
     road_blocked:
       typeof raw.road_blocked === 'boolean'
         ? raw.road_blocked
         : lanes_blocked === 'full' || lanes_blocked === 'partial',
-    description: rawDescription.trim() || 'Street hazard detected.',
+    description: text,
     ai_source: 'gemini',
   };
 }
@@ -246,6 +263,8 @@ export async function analyzeWithGemini(
               severity: { type: 'INTEGER' },
               confidence: { type: 'NUMBER' },
               is_real_scene: { type: 'BOOLEAN' },
+              contains_person: { type: 'BOOLEAN' },
+              person_is_main_subject: { type: 'BOOLEAN' },
               likely_temporary: { type: 'BOOLEAN' },
               needs_confirmation: { type: 'BOOLEAN' },
               description: { type: 'STRING' },
@@ -258,6 +277,8 @@ export async function analyzeWithGemini(
               'severity',
               'confidence',
               'is_real_scene',
+              'contains_person',
+              'person_is_main_subject',
               'likely_temporary',
               'needs_confirmation',
               'description',

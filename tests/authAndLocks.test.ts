@@ -12,6 +12,7 @@ import {
   formatCountdownMmSs,
   formatDurationCompact,
 } from '../src/core/formatDuration';
+import { resolveAuthRedirectUrl } from '../src/core/supabase';
 
 describe('Real-time auth guards and duration formatting', () => {
   it('formats session elapsed seconds and countdown strings cleanly', () => {
@@ -60,5 +61,47 @@ describe('Real-time auth guards and duration formatting', () => {
 
     expect(appCtxSource).not.toContain('GUEST_USER');
     expect(loginSource).not.toContain('Continue as Citizen (Demo)');
+  });
+
+  it('builds PKCE OAuth redirect URLs without hash fragments or /login subpaths', () => {
+    const localRedirect = resolveAuthRedirectUrl('http://localhost:5173', '/login', '/');
+    expect(localRedirect).toBe('http://localhost:5173/');
+    expect(localRedirect).not.toContain('#');
+
+    const pagesRedirect = resolveAuthRedirectUrl(
+      'https://propirate99.github.io',
+      '/FreeFlow/login',
+      '/FreeFlow/',
+    );
+    expect(pagesRedirect).toBe('https://propirate99.github.io/FreeFlow/');
+
+    const pagesFallbackRedirect = resolveAuthRedirectUrl(
+      'https://propirate99.github.io',
+      '/FreeFlow/',
+      '/',
+    );
+    expect(pagesFallbackRedirect).toBe('https://propirate99.github.io/FreeFlow/');
+
+    const supabaseSource = readFileSync(
+      resolve(process.cwd(), 'src/core/supabase.ts'),
+      'utf8',
+    );
+    expect(supabaseSource).toContain("flowType: 'pkce'");
+    expect(supabaseSource).toContain('detectSessionInUrl: true');
+
+    const appCtxSource = readFileSync(
+      resolve(process.cwd(), 'src/core/AppContext.tsx'),
+      'utf8',
+    );
+    expect(appCtxSource).not.toContain('exchangeCodeForSession');
+    expect(appCtxSource).toContain('skipBrowserRedirect: true');
+
+    const loginSource = readFileSync(
+      resolve(process.cwd(), 'src/features/auth/LoginScreen.tsx'),
+      'utf8',
+    );
+    expect(loginSource).toContain('Continue with Apple');
+    expect(loginSource).toContain('Continue with Google');
+    expect(loginSource).not.toContain('disabled={busy || !isSupabaseConfigured}');
   });
 });

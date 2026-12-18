@@ -7,20 +7,34 @@ import {
   markNotificationRead,
   subscribeNotifications,
 } from '../core/notificationsStore';
+import type { LatLng } from '../core/types';
+import {
+  ensureWebPushSubscribed,
+  isIosSafariNotInstalled,
+} from '../features/alerts/webPush';
 
 interface NotificationCenterSheetProps {
   open: boolean;
   onClose: () => void;
   onRerouteTo: (lat: number, lng: number, label: string) => void;
+  userPosition?: LatLng | null;
+  onPermissionChange?: (perm: NotificationPermission) => void;
 }
 
 export function NotificationCenterSheet({
   open,
   onClose,
   onRerouteTo,
+  userPosition = null,
+  onPermissionChange,
 }: NotificationCenterSheetProps) {
   const { pushToast } = useApp();
   const [items, setItems] = useState<AppNotification[]>(getNotifications);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [permState, setPermState] = useState<NotificationPermission>(() =>
+    typeof Notification !== 'undefined' ? Notification.permission : 'default',
+  );
+  const iosNeedsHomeScreen = isIosSafariNotInstalled();
 
   useEffect(() => {
     return subscribeNotifications(() => {
@@ -28,7 +42,29 @@ export function NotificationCenterSheet({
     });
   }, []);
 
+  useEffect(() => {
+    if (open && typeof Notification !== 'undefined') {
+      setPermState(Notification.permission);
+    }
+  }, [open]);
+
   if (!open) return null;
+
+  const handleEnablePush = async () => {
+    setPushBusy(true);
+    const res = await ensureWebPushSubscribed(userPosition);
+    const nextPerm =
+      typeof Notification !== 'undefined' ? Notification.permission : 'denied';
+    setPermState(nextPerm);
+    onPermissionChange?.(nextPerm);
+    setPushBusy(false);
+
+    if (res.ok) {
+      pushToast('Notification bar push alerts enabled!', 'success');
+    } else {
+      pushToast(res.reason ?? 'Could not enable push alerts.', 'info');
+    }
+  };
 
   const handleSelectItem = async (item: AppNotification) => {
     markNotificationRead(item.id);
@@ -89,7 +125,51 @@ export function NotificationCenterSheet({
           </div>
         </div>
 
-        <div className="mt-4 max-h-[55dvh] space-y-2 overflow-y-auto pr-0.5">
+        {/* Notification Bar & Companion Push Status */}
+        <div className="glass-control mt-3 flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-xs">
+          <div className="min-w-0">
+            <p className="text-primary-ink font-semibold">
+              {permState === 'granted'
+                ? '📲 Phone Notification Bar Active'
+                : iosNeedsHomeScreen
+                  ? '📱 iPhone Home Screen Needed'
+                  : permState === 'denied'
+                    ? '🔕 OS Notifications Blocked'
+                    : '📲 Background Road Alerts'}
+            </p>
+            <p className="text-secondary-ink text-[10.5px] leading-snug">
+              {permState === 'granted'
+                ? 'Receive live road alerts over Google & Apple Maps.'
+                : iosNeedsHomeScreen
+                  ? 'Tap Share ↑ → "Add to Home Screen" first on iPhone.'
+                  : permState === 'denied'
+                    ? 'Enable notifications in browser settings for background alerts.'
+                    : 'Allow push alerts to warn you while driving.'}
+            </p>
+          </div>
+          {permState !== 'granted' && permState !== 'denied' ? (
+            <button
+              type="button"
+              disabled={pushBusy}
+              onClick={() => void handleEnablePush()}
+              className="spring-press min-h-[36px] shrink-0 rounded-full bg-sky-600 px-3 text-[11px] font-bold text-white shadow-sm disabled:opacity-50"
+            >
+              {pushBusy ? 'Enabling…' : 'Enable Push'}
+            </button>
+          ) : (
+            <span
+              className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                permState === 'granted'
+                  ? 'bg-emerald-500/15 text-emerald-800'
+                  : 'bg-rose-500/15 text-rose-800'
+              }`}
+            >
+              {permState === 'granted' ? 'ON' : 'BLOCKED'}
+            </span>
+          )}
+        </div>
+
+        <div className="mt-3 max-h-[50dvh] space-y-2 overflow-y-auto pr-0.5">
           {items.length === 0 ? (
             <div className="glass-control rounded-2xl p-5 text-center text-xs text-secondary-ink">
               No alerts yet. Nearby blockages within 1 km and local corridor offers appear here automatically.

@@ -13,6 +13,10 @@ export function detectPreferredMapsPlatform(userAgent?: string): MapsPlatform {
   return 'google';
 }
 
+export function isAppleDevice(userAgent?: string): boolean {
+  return detectPreferredMapsPlatform(userAgent) === 'apple';
+}
+
 export function sampleWaypoints(
   geometry: readonly LatLng[],
   maxWaypoints = 3,

@@ -17,6 +17,8 @@ export interface ConservativeAssessment {
   severity: 1 | 2 | 3 | 4 | 5;
   confidence: number;
   is_real_scene: boolean;
+  contains_person: boolean;
+  person_is_main_subject: boolean;
   likely_temporary: boolean;
   needs_confirmation: boolean;
   road_blocked: boolean;
@@ -88,12 +90,22 @@ export function validateAndClampAssessment(
       ? raw.road_blocked
       : lanes_blocked === 'full' || lanes_blocked === 'partial';
 
-  const is_real_scene =
+  const rawIsReal =
     typeof raw.is_real_scene === 'boolean'
       ? raw.is_real_scene
       : typeof raw.is_real === 'boolean'
         ? raw.is_real
         : true;
+
+  const description = String(raw.description ?? '').trim() || 'Reported street issue.';
+  const indoorOrHuman = /\b(indoors|indoor|laptop|selfie|portrait|not related to any road)\b/i.test(
+    description,
+  );
+  const mentionsPerson = /\b(person|people|human|face|selfie|portrait)\b/i.test(description);
+  const person_is_main_subject = Boolean(raw.person_is_main_subject) || indoorOrHuman;
+  const contains_person =
+    Boolean(raw.contains_person) || person_is_main_subject || mentionsPerson;
+  const is_real_scene = rawIsReal && !person_is_main_subject;
 
   const likely_temporary = Boolean(
     raw.likely_temporary ?? (category === 'event' || category === 'accident'),
@@ -107,10 +119,12 @@ export function validateAndClampAssessment(
     severity,
     confidence,
     is_real_scene,
+    contains_person,
+    person_is_main_subject,
     likely_temporary,
     needs_confirmation,
     road_blocked,
-    description: String(raw.description ?? '').trim() || 'Reported street issue.',
+    description,
     ai_source: source,
   };
 }

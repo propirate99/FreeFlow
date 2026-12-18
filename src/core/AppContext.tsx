@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { ADMIN_DEMO_DURATION_MS, isAdminDemoActive } from './authGuards';
-import { isSupabaseConfigured, supabase } from './supabase';
+import { getAuthRedirectUrl, isSupabaseConfigured, supabase } from './supabase';
 import type {
   AdminDemoSession,
   AppPreferences,
@@ -34,7 +34,9 @@ interface AppContextValue {
   sessionElapsedSeconds: number;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (email: string, password: string, fullName: string) => Promise<'signed_in' | 'check_email'>;
-  signInWithProvider: (provider: 'apple' | 'google') => Promise<void>;
+  sendEmailOtp: (email: string) => Promise<void>;
+  verifyEmailOtp: (email: string, token: string) => Promise<void>;
+  signInWithProvider: (provider: 'apple' | 'google', nextPath?: string) => Promise<void>;
   signOut: () => Promise<void>;
 
   // Timed Admin Demo ONLY (30 minutes)
@@ -63,6 +65,7 @@ const DEFAULT_PREFERENCES: AppPreferences = {
 const PREFS_STORAGE_KEY = 'freeflow_prefs_v1';
 const LEGACY_AUTH_KEY = 'freeflow_auth_session_v1';
 const ADMIN_DEMO_KEY = 'freeflow_admin_demo_session_v1';
+const AUTH_NEXT_KEY = 'freeflow_auth_next';
 
 const AppContext = createContext<AppContextValue | null>(null);
 
@@ -232,6 +235,48 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const client = supabase;
     let mounted = true;
     let profileChannel: ReturnType<typeof client.channel> | null = null;
+    const initialSearchParams = new URLSearchParams(window.location.search);
+    let waitingForPkceCode = initialSearchParams.has('code');
+
+    const cleanOAuthQueryParams = () => {
+      const params = new URLSearchParams(window.location.search);
+      if (
+        !params.has('code') &&
+        !params.has('state') &&
+        !params.has('error') &&
+        !params.has('error_code') &&
+        !params.has('error_description') &&
+        !params.has('flow_id')
+      ) {
+        return;
+      }
+      ['code', 'state', 'error', 'error_code', 'error_description', 'flow_id'].forEach((k) =>
+        params.delete(k),
+      );
+      const remainingQuery = params.toString();
+      const cleanUrl = `${window.location.origin}${window.location.pathname}${
+        remainingQuery ? `?${remainingQuery}` : ''
+      }${window.location.hash}`;
+      window.history.replaceState({}, document.title, cleanUrl);
+    };
+
+    const urlError =
+      initialSearchParams.get('error_description') ?? initialSearchParams.get('error');
+    if (urlError) {
+      pushToast(urlError, 'error');
+      waitingForPkceCode = false;
+      cleanOAuthQueryParams();
+    }
+
+    // Safety fallback: never leave authLoading stuck if PKCE redirect exchange fails
+    const pkceTimeoutId = waitingForPkceCode
+      ? window.setTimeout(() => {
+          if (!mounted) return;
+          waitingForPkceCode = false;
+          cleanOAuthQueryParams();
+          setAuthLoading(false);
+        }, 4000)
+      : null;
 
     const loadOrCreateProfile = async (authUser: {
       id: string;
@@ -314,17 +359,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void client.auth.getSession().then(async ({ data }) => {
       if (!mounted) return;
       if (data.session?.user) {
+        waitingForPkceCode = false;
+        cleanOAuthQueryParams();
         await loadOrCreateProfile(data.session.user);
+        if (mounted) setAuthLoading(false);
       } else {
         setUser(null);
+        // Keep authLoading true while GoTrueClient finishes automatic PKCE ?code= exchange
+        if (mounted && !waitingForPkceCode) {
+          setAuthLoading(false);
+        }
       }
-      if (mounted) setAuthLoading(false);
     });
 
     const { data: authSub } = client.auth.onAuthStateChange(
-      async (_event, session) => {
+      async (event, session) => {
         if (!mounted) return;
         if (session?.user) {
+          if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
+            waitingForPkceCode = false;
+            if (pkceTimeoutId !== null) window.clearTimeout(pkceTimeoutId);
+            cleanOAuthQueryParams();
+          }
           sessionIdRef.current = createUuid();
           setSessionElapsedSeconds(0);
           await loadOrCreateProfile(session.user);
@@ -335,6 +391,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
             void client.removeChannel(profileChannel);
             profileChannel = null;
           }
+          if (event === 'INITIAL_SESSION' && waitingForPkceCode) {
+            waitingForPkceCode = false;
+            cleanOAuthQueryParams();
+          }
         }
         if (mounted) setAuthLoading(false);
       },
@@ -342,12 +402,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     return () => {
       mounted = false;
+      if (pkceTimeoutId !== null) window.clearTimeout(pkceTimeoutId);
       authSub.subscription.unsubscribe();
       if (profileChannel) {
         void client.removeChannel(profileChannel);
       }
     };
-  }, []);
+  }, [pushToast]);
 
   // Real-time session time-usage tracker + 30s DB heartbeat for signed-in users
   useEffect(() => {
@@ -427,7 +488,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         password,
         options: {
           data: { full_name: fullName.trim() || email.split('@')[0] },
-          emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL}`,
+          emailRedirectTo: getAuthRedirectUrl(),
         },
       });
       if (error) throw new Error(error.message);
@@ -440,18 +501,80 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [pushToast],
   );
 
-  const signInWithProvider = useCallback(async (provider: 'apple' | 'google') => {
+  const sendEmailOtp = useCallback(async (email: string) => {
     if (!isSupabaseConfigured || !supabase) {
       throw new Error('Supabase Auth is not configured (VITE_SUPABASE_URL / ANON_KEY missing).');
     }
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider,
+    const normalized = email.trim().toLowerCase();
+    const { error } = await supabase.auth.signInWithOtp({
+      email: normalized,
       options: {
-        redirectTo: `${window.location.origin}${import.meta.env.BASE_URL}`,
+        shouldCreateUser: true,
+        emailRedirectTo: getAuthRedirectUrl(),
       },
     });
     if (error) throw new Error(error.message);
   }, []);
+
+  const verifyEmailOtp = useCallback(
+    async (email: string, token: string) => {
+      if (!isSupabaseConfigured || !supabase) {
+        throw new Error('Supabase Auth is not configured (VITE_SUPABASE_URL / ANON_KEY missing).');
+      }
+      const { error } = await supabase.auth.verifyOtp({
+        email: email.trim().toLowerCase(),
+        token: token.replace(/\D/g, '').slice(0, 6),
+        type: 'email',
+      });
+      if (error) throw new Error(error.message);
+      pushToast('Signed in successfully!', 'success');
+    },
+    [pushToast],
+  );
+
+  const signInWithProvider = useCallback(
+    async (provider: 'apple' | 'google', nextPath = '/') => {
+      if (!isSupabaseConfigured || !supabase) {
+        throw new Error('Supabase Auth is not configured (VITE_SUPABASE_URL / ANON_KEY missing).');
+      }
+      try {
+        if (nextPath && nextPath !== '/login') {
+          sessionStorage.setItem(AUTH_NEXT_KEY, nextPath);
+        }
+      } catch {
+        // Ignore storage error
+      }
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: {
+          redirectTo: getAuthRedirectUrl(),
+          skipBrowserRedirect: true,
+          queryParams:
+            provider === 'google'
+              ? { access_type: 'offline', prompt: 'select_account' }
+              : undefined,
+        },
+      });
+      if (error) throw new Error(error.message);
+      if (!data?.url) {
+        throw new Error('OAuth redirect URL was not returned by Supabase.');
+      }
+
+      let isFramed = false;
+      try {
+        isFramed = window.top !== window.self;
+      } catch {
+        isFramed = true;
+      }
+
+      if (isFramed) {
+        window.open(data.url, '_blank', 'noopener,noreferrer');
+      } else {
+        window.location.assign(data.url);
+      }
+    },
+    [],
+  );
 
   const signOut = useCallback(async () => {
     if (isSupabaseConfigured && supabase) {
@@ -500,6 +623,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       sessionElapsedSeconds,
       signInWithEmail,
       signUpWithEmail,
+      sendEmailOtp,
+      verifyEmailOtp,
       signInWithProvider,
       signOut,
       adminDemo,
@@ -522,6 +647,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       sessionElapsedSeconds,
       signInWithEmail,
       signUpWithEmail,
+      sendEmailOtp,
+      verifyEmailOtp,
       signInWithProvider,
       signOut,
       adminDemo,

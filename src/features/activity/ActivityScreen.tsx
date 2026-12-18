@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { EmptyState, GlassCardSkeleton } from '../../components/GlassSkeleton';
 import { ActivityIcon, CameraIcon } from '../../components/Icons';
+import { PrivacySafeImage } from '../../components/PrivacySafeImage';
 import { getCategoryMeta } from '../../config/categories';
 import { useApp } from '../../core/AppContext';
 import { isReportVerifiedDispatchable } from '../../core/reportStatus';
@@ -86,9 +87,8 @@ export function ActivityScreen() {
                 className="glass-surface spring-press flex cursor-pointer flex-col justify-between gap-4 rounded-3xl p-4 sm:flex-row sm:items-center"
               >
                 <div className="flex items-center gap-4">
-                  <img
-                    src={report.image_url}
-                    alt={meta.label}
+                  <PrivacySafeImage
+                    report={report}
                     className="h-14 w-16 shrink-0 rounded-2xl border border-white/60 object-cover"
                   />
                   <div>

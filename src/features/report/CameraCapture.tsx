@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CameraIcon, CheckIcon } from '../../components/Icons';
+import { detectAndBlurFacesOnCanvas } from './privacyBlur';
 
 const MAX_CAPTURE_WIDTH = 1024;
 const JPEG_QUALITY = 0.7;
@@ -25,7 +26,13 @@ export async function captureVideoSnapshot(
   }
 
   ctx.drawImage(video, 0, 0, width, height);
-  // TODO: Optional on-device MediaPipe/TFJS face & number-plate blur before upload (canvas re-encode already strips EXIF metadata)
+
+  const privacy = await detectAndBlurFacesOnCanvas(canvas);
+  if (privacy.isPortraitSelfie) {
+    throw new Error(
+      'Human portrait detected — point camera at the outdoor street hazard, not people.',
+    );
+  }
 
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
@@ -42,7 +49,13 @@ export async function captureVideoSnapshot(
   });
 }
 
-type CameraErrorKind = 'insecure' | 'denied' | 'no-camera' | 'in-use' | 'unknown';
+type CameraErrorKind =
+  | 'insecure'
+  | 'denied'
+  | 'no-camera'
+  | 'in-use'
+  | 'portrait-blocked'
+  | 'unknown';
 
 interface CameraCaptureProps {
   capturedBlob: Blob | null;
@@ -182,8 +195,9 @@ export function CameraCapture({
       stopTracks();
       onCaptureDraft(blob, nextUrl);
     } catch (err) {
-      setErrorKind('unknown');
-      setErrorText(err instanceof Error ? err.message : 'Snapshot failed.');
+      const msg = err instanceof Error ? err.message : 'Snapshot failed.';
+      setErrorKind(msg.includes('Human portrait detected') ? 'portrait-blocked' : 'unknown');
+      setErrorText(msg);
     } finally {
       setCapturing(false);
     }
@@ -261,14 +275,25 @@ export function CameraCapture({
             <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-rose-500/15 text-rose-600">
               <CameraIcon className="h-6 w-6" />
             </div>
-            <h2 className="text-base font-bold text-slate-900">Camera Required</h2>
+            <h2 className="text-base font-bold text-slate-900">
+              {errorKind === 'portrait-blocked'
+                ? 'Point Camera at Street Hazard'
+                : 'Camera Required'}
+            </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-700">{errorText}</p>
             <button
               type="button"
-              onClick={() => void startCamera()}
+              onClick={() => {
+                if (errorKind === 'portrait-blocked') {
+                  setErrorKind(null);
+                  setErrorText(null);
+                  return;
+                }
+                void startCamera();
+              }}
               className="spring-press mt-5 w-full rounded-full bg-sky-600 py-3 text-sm font-semibold text-white shadow-md"
             >
-              Retry Camera
+              {errorKind === 'portrait-blocked' ? 'Retake Photo' : 'Retry Camera'}
             </button>
           </div>
         </div>

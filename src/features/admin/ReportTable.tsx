@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState, TableRowSkeleton } from '../../components/GlassSkeleton';
 import { FlowWorkspaceIcon } from '../../components/Icons';
+import { PrivacySafeImage } from '../../components/PrivacySafeImage';
 import { getCategoryMeta } from '../../config/categories';
 import type { Department, Report, ReportStatus } from '../../core/types';
 import { AssignDropdown } from './AssignDropdown';
@@ -200,10 +201,9 @@ export function ReportTable({
                   }`}
                 >
                   <td className="px-4 py-3">
-                    <img
-                      src={report.image_url}
-                      alt={meta.label}
-                      loading="lazy"
+                    <PrivacySafeImage
+                      report={report}
+                      allowRevealForAdmin
                       className="h-11 w-14 rounded-xl border border-white/60 object-cover shadow-sm"
                     />
                   </td>

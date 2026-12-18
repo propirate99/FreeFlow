@@ -1,3 +1,5 @@
+import { descriptionMentionsHuman } from './privacyFilter';
+
 export type AppNotificationKind = 'alert' | 'offer' | 'system';
 
 export interface AppNotification {
@@ -16,12 +18,25 @@ const NOTIFS_KEY = 'freeflow_notifications_v1';
 const MAX_NOTIFS = 30;
 const listeners = new Set<() => void>();
 
+function isBlockedHumanOrIndoorNotification(
+  item: Pick<AppNotification, 'title' | 'body'>,
+): boolean {
+  return descriptionMentionsHuman(item.title) || descriptionMentionsHuman(item.body);
+}
+
 function loadStoredNotifications(): AppNotification[] {
   try {
     const raw = localStorage.getItem(NOTIFS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? (parsed as AppNotification[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    const filtered = (parsed as AppNotification[]).filter(
+      (n) => !isBlockedHumanOrIndoorNotification(n),
+    );
+    if (filtered.length !== parsed.length) {
+      localStorage.setItem(NOTIFS_KEY, JSON.stringify(filtered));
+    }
+    return filtered;
   } catch {
     return [];
   }
@@ -48,6 +63,7 @@ export function addAppNotification(
     read?: boolean;
   },
 ): void {
+  if (isBlockedHumanOrIndoorNotification(input)) return;
   if (items.some((n) => n.id === input.id)) return;
   const nextItem: AppNotification = {
     ...input,

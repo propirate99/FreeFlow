@@ -159,6 +159,15 @@ export function useRealtimeReports(options?: UseRealtimeReportsOptions) {
                 tile_key: updated.tile_key ?? item.tile_key,
                 ai_description: updated.ai_description ?? item.ai_description,
                 ai_status: updated.ai_status ?? item.ai_status,
+                contains_person: updated.contains_person ?? item.contains_person,
+                person_is_main_subject:
+                  updated.person_is_main_subject ?? item.person_is_main_subject,
+                image_url:
+                  updated.contains_person === true
+                    ? null
+                    : updated.image_url !== undefined
+                      ? updated.image_url
+                      : item.image_url,
                 road_blocked: updated.road_blocked ?? item.road_blocked,
                 alert_radius_m: updated.alert_radius_m ?? item.alert_radius_m,
                 analyzed_at: updated.analyzed_at ?? item.analyzed_at,

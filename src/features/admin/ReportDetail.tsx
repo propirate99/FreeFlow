@@ -1,3 +1,4 @@
+import { PrivacySafeImage } from '../../components/PrivacySafeImage';
 import { getCategoryMeta } from '../../config/categories';
 import type { Department, Report, ReportStatus } from '../../core/types';
 import { AssignDropdown } from './AssignDropdown';
@@ -89,9 +90,9 @@ export function ReportDetail({
           <span className="text-secondary-ink mb-1 block text-[10px] font-semibold uppercase">
             Before
           </span>
-          <img
-            src={report.image_url}
-            alt={`${meta.label} before`}
+          <PrivacySafeImage
+            report={report}
+            allowRevealForAdmin
             className="h-36 w-full rounded-2xl border border-white/60 object-cover shadow-sm"
           />
         </div>

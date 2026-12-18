@@ -109,7 +109,7 @@ export interface CategoryItem {
 export type Report = {
   id: string;
   user_id?: string | null;
-  image_url: string;
+  image_url: string | null;
   after_image_url?: string | null;
   image_hash?: string | null;
   client_id?: string | null;
@@ -120,6 +120,8 @@ export type Report = {
   type: ReportType;
   severity: number;
   is_real?: boolean;
+  contains_person?: boolean;
+  person_is_main_subject?: boolean;
   ai_description: string | null;
   road_blocked?: boolean;
   cluster_count: number;
@@ -159,7 +161,7 @@ export type ReportRow = {
   id: string;
   user_id?: string | null;
   client_id?: string | null;
-  image_url: string;
+  image_url: string | null;
   after_image_url?: string | null;
   image_hash?: string | null;
   geom: string;
@@ -168,6 +170,8 @@ export type ReportRow = {
   type: ReportType;
   severity: number;
   is_real?: boolean;
+  contains_person?: boolean;
+  person_is_main_subject?: boolean;
   confidence?: number;
   lanes_blocked?: LanesBlocked;
   extent?: ExtentSize | null;
@@ -208,7 +212,7 @@ export type ReportInsert = {
   id?: string;
   user_id?: string | null;
   client_id?: string | null;
-  image_url: string;
+  image_url?: string | null;
   after_image_url?: string | null;
   image_hash?: string | null;
   geom: string;
@@ -217,6 +221,8 @@ export type ReportInsert = {
   type: ReportType;
   severity?: number;
   is_real?: boolean;
+  contains_person?: boolean;
+  person_is_main_subject?: boolean;
   confidence?: number;
   lanes_blocked?: LanesBlocked;
   extent?: ExtentSize | null;
@@ -260,6 +266,9 @@ export type ReportUpdate = {
   ai_status?: AiStatus;
   ai_source?: string | null;
   is_real?: boolean;
+  contains_person?: boolean;
+  person_is_main_subject?: boolean;
+  image_url?: string | null;
   confidence?: number;
   lanes_blocked?: LanesBlocked;
   extent?: ExtentSize | null;

@@ -15,6 +15,14 @@ declare const EdgeRuntime:
 
 const RATE_LIMIT_MAX_PER_10_MIN = 5;
 
+function extractStoragePath(imageUrl: string | undefined): string | null {
+  if (!imageUrl) return null;
+  const marker = '/storage/v1/object/public/report-images/';
+  const idx = imageUrl.indexOf(marker);
+  if (idx === -1) return null;
+  return decodeURIComponent(imageUrl.slice(idx + marker.length).split('?')[0]);
+}
+
 interface SaveReportRequest {
   image_url?: string;
   image_base64?: string;
@@ -82,20 +90,35 @@ async function processReportInBackground(params: {
     }
 
     const nowIso = new Date().toISOString();
+    const shouldReject =
+      !analysis.is_real_scene ||
+      analysis.person_is_main_subject ||
+      analysis.confidence < 0.45;
 
-    if (!analysis.is_real_scene) {
+    if (shouldReject) {
+      const storagePath = extractStoragePath(params.imageUrl);
+      if (storagePath) {
+        await supabase.storage.from('report-images').remove([storagePath]);
+      }
+
       await supabase
         .from('reports')
         .update({
           ai_status: 'rejected',
           status: 'rejected',
           is_real: false,
+          contains_person: analysis.contains_person || analysis.person_is_main_subject,
+          person_is_main_subject: analysis.person_is_main_subject,
+          image_url: null,
           confidence: analysis.confidence,
-          lanes_blocked: analysis.lanes_blocked,
+          lanes_blocked: 'none',
           extent: analysis.extent,
           likely_temporary: analysis.likely_temporary,
           needs_confirmation: true,
           severity: 1,
+          priority: 0,
+          reward_points: 0,
+          worker_payout_inr: 0,
           ai_description: analysis.description,
           ai_source: analysis.ai_source,
           road_blocked: false,
@@ -120,6 +143,8 @@ async function processReportInBackground(params: {
         confidence: analysis.confidence,
         likely_temporary: analysis.likely_temporary,
         needs_confirmation: analysis.needs_confirmation,
+        contains_person: analysis.contains_person,
+        person_is_main_subject: false,
         verified: isHighTrust,
         last_confirmed_at: nowIso,
         ai_description: analysis.description,
@@ -181,6 +206,30 @@ async function processReportInBackground(params: {
 
     if (notifyErr) {
       console.warn('area_notifications insert skipped:', notifyErr.message);
+    }
+
+    // Trigger Web Push + route_watches fanout for drivers in Google/Apple Maps
+    const supabaseUrl = Deno.env.get('SUPABASE_URL');
+    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    if (supabaseUrl && serviceRoleKey) {
+      await fetch(`${supabaseUrl}/functions/v1/notify-nearby`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${serviceRoleKey}`,
+        },
+        body: JSON.stringify({
+          report_id: params.reportId,
+          lat: params.lat,
+          lng: params.lng,
+          category: analysis.category,
+          severity: analysis.severity,
+          description: analysis.description,
+          alert_radius_m: alertRadiusM,
+        }),
+      }).catch((pushErr) => {
+        console.warn('notify-nearby web push invocation skipped:', pushErr);
+      });
     }
   } catch (bgErr) {
     console.error('Background AI pipeline failed:', bgErr);

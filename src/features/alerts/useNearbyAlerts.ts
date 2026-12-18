@@ -147,6 +147,9 @@ export function useNearbyAlerts(
           report.ai_description ??
           `Severity S${report.severity}/5 reported nearby. Tap FreeFlow to reroute.`,
         tag: `freeflow-alert-${report.id}`,
+        origin,
+        reportLocation: reportPos,
+        urgent: report.severity >= 4,
       });
 
       speakAlert(`Caution: ${meta.label} ${distRounded} meters ahead.`);

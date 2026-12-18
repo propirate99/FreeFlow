@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { MAP_CONFIG } from '../src/config/maps';
+import {
+  haversineDistanceMeters,
+  pointToPolylineDistanceMeters,
+} from '../src/core/geo';
 import { coarse, neighbourKeys, tileKey, tileOf } from '../src/core/tiles';
 import type { Report } from '../src/core/types';
 import { alertRadiusM, isAhead } from '../src/features/alerts/range';
@@ -123,5 +127,23 @@ describe('Trust-weighted scoring and validation', () => {
     expect(detectPreferredMapsPlatform('Mozilla/5.0 (Linux; Android 15; Pixel 9)')).toBe('google');
     expect(MAP_CONFIG.tileAttribution).toContain('OpenStreetMap');
     expect(MAP_CONFIG.osrmBaseUrl).toContain('http');
+  });
+
+  it('computes haversine and point-to-polyline distances accurately in meters', () => {
+    const origin = { lat: 12.97, lng: 77.59 };
+    const north111m = { lat: 12.971, lng: 77.59 };
+    const dist = haversineDistanceMeters(origin, north111m);
+    expect(dist).toBeGreaterThan(105);
+    expect(dist).toBeLessThan(118);
+
+    const line = [
+      { lat: 12.97, lng: 77.59 },
+      { lat: 12.97, lng: 77.6 },
+    ];
+    const onLine = pointToPolylineDistanceMeters({ lat: 12.97, lng: 77.595 }, line);
+    const offsetNorth = pointToPolylineDistanceMeters({ lat: 12.9705, lng: 77.595 }, line);
+    expect(onLine).toBeLessThan(1);
+    expect(offsetNorth).toBeGreaterThan(50);
+    expect(offsetNorth).toBeLessThan(60);
   });
 });

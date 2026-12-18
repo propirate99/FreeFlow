@@ -6,6 +6,7 @@ import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 import { MapContainer, TileLayer, useMap } from 'react-leaflet';
 import { getCategoryMeta } from '../../config/categories';
 import { MAP_CONFIG } from '../../config/maps';
+import { hasHumanPrivacyRisk } from '../../core/privacyFilter';
 import type { Report } from '../../core/types';
 
 function escapeHtml(text: string): string {
@@ -95,13 +96,20 @@ function ClusterLayer({
 
       const marker = L.marker([report.lat, report.lng], { icon });
 
-      const popupHtml = `
-        <div style="min-width:210px;max-width:240px;font-family:Inter,sans-serif;">
-          <img
-            src="${escapeHtml(report.image_url)}"
+      const previewHtml = hasHumanPrivacyRisk(report)
+        ? `<div style="width:100%;height:84px;border-radius:12px;margin-bottom:8px;background:rgba(15,23,42,0.08);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;border:1px solid rgba(255,255,255,0.6);">
+            <span style="font-size:18px;">🛡️</span>
+            <span style="font-size:11px;font-weight:700;color:#1C1C1E;">Human / Privacy Hidden</span>
+          </div>`
+        : `<img
+            src="${escapeHtml(report.image_url ?? '')}"
             alt="${escapeHtml(meta.label)}"
             style="width:100%;height:110px;object-fit:cover;border-radius:12px;margin-bottom:8px;"
-          />
+          />`;
+
+      const popupHtml = `
+        <div style="min-width:210px;max-width:240px;font-family:Inter,sans-serif;">
+          ${previewHtml}
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
             <strong style="font-size:13px;">${meta.emoji} ${escapeHtml(meta.label)}</strong>
             <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(14,165,233,0.14);color:#0369A1;">

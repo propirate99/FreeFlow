@@ -16,6 +16,7 @@ import {
   subscribeNotifications,
 } from '../../core/notificationsStore';
 import { getRegisteredMapLayers } from '../../core/registry';
+import { isReportVerifiedActive } from '../../core/reportStatus';
 import { getCitizenWallet, subscribeCitizenWallet } from '../../core/rewardsStore';
 import type {
   LatLng,
@@ -27,14 +28,13 @@ import type {
 import { DEMO_FALLBACK_CENTER, MapView } from '../../ui/MapView';
 import {
   AlertBanner,
+  ensureWebPushSubscribed,
   type NearbyAlert,
   pushSystemNotificationBar,
-  requestNotificationBarPermission,
+  saveWatchedRoute,
   useLocationSharing,
   useNearbyAlerts,
 } from '../alerts';
-import { getOrCreateAnonymousUserId } from '../alerts/useLocationSharing';
-import { isSupabaseConfigured, supabase } from '../../core/supabase';
 import { DestinationSearch } from '../routing/DestinationSearch';
 import {
   buildCachedDemoRoutes,
@@ -134,6 +134,15 @@ export function LiveMapScreen() {
   }, []);
 
   const handleNewRealtimeReport = useCallback((report: Report) => {
+    if (!isReportVerifiedActive(report)) return;
+    if (
+      typeof report.confidence === 'number' &&
+      report.confidence < 0.7 &&
+      !report.verified &&
+      report.cluster_count < 2
+    ) {
+      return;
+    }
     const dist = haversineDistanceMeters(userLocationRef.current, {
       lat: report.lat,
       lng: report.lng,
@@ -171,8 +180,11 @@ export function LiveMapScreen() {
       });
       void pushSystemNotificationBar({
         title: `${meta.emoji} ${meta.label} ahead`,
-        body: `~${rounded} m from you — open FreeFlow to reroute.`,
+        body: `~${rounded} m from you — tap for bypass route.`,
         tag: `report-${alert.id}`,
+        origin: userLocationRef.current,
+        reportLocation: { lat: alert.lat, lng: alert.lng },
+        urgent: alert.severity >= 4,
       });
     });
   }, [headingAlerts]);
@@ -193,12 +205,56 @@ export function LiveMapScreen() {
 
   useEffect(() => {
     const paramId = searchParams.get('report');
-    if (!paramId) return;
-    const match = reports.find((r) => r.id === paramId);
-    if (match) {
-      setSelectedReport(match);
+    if (paramId) {
+      const match = reports.find((r) => r.id === paramId);
+      if (match) {
+        setSelectedReport(match);
+        return;
+      }
+    }
+
+    const alertLat = Number(searchParams.get('alertLat'));
+    const alertLng = Number(searchParams.get('alertLng'));
+    if (Number.isFinite(alertLat) && Number.isFinite(alertLng) && alertLat !== 0 && alertLng !== 0) {
+      let nearest: Report | null = null;
+      let minDist = Infinity;
+      for (const r of reports) {
+        const d = haversineDistanceMeters({ lat: alertLat, lng: alertLng }, { lat: r.lat, lng: r.lng });
+        if (d < minDist && d <= 200) {
+          minDist = d;
+          nearest = r;
+        }
+      }
+      if (nearest) {
+        setSelectedReport(nearest);
+      }
     }
   }, [reports, searchParams]);
+
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const onSwMessage = (event: MessageEvent) => {
+      const payload = event.data as { type?: string; data?: { appUrl?: string } } | null;
+      if (payload?.type !== 'FREEFLOW_NOTIFICATION_CLICK') return;
+      const appUrl = payload.data?.appUrl;
+      if (!appUrl || !appUrl.includes('alertLat=')) return;
+      try {
+        const parsed = new URL(appUrl, window.location.origin);
+        const lat = Number(parsed.searchParams.get('alertLat'));
+        const lng = Number(parsed.searchParams.get('alertLng'));
+        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+          const nearest = reports.find(
+            (r) => haversineDistanceMeters({ lat, lng }, { lat: r.lat, lng: r.lng }) <= 200,
+          );
+          if (nearest) setSelectedReport(nearest);
+        }
+      } catch {
+        // Ignore malformed deep link
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
+  }, [reports]);
 
   useEffect(() => {
     if (selectedReport && !reports.some((r) => r.id === selectedReport.id)) {
@@ -276,17 +332,11 @@ export function LiveMapScreen() {
 
   const handleWatchRoute = async (route: ScoredRoute) => {
     setWatchingRoute(true);
-    const activeUntil = new Date(Date.now() + 2 * 3_600_000).toISOString();
-    if (isSupabaseConfigured && supabase) {
-      try {
-        await supabase.from('route_watches').upsert({
-          client_id: getOrCreateAnonymousUserId(),
-          polyline: route.geometry,
-          active_until: activeUntil,
-        });
-      } catch {
-        // Ignore watch persistence errors in demo fallback
-      }
+    try {
+      await saveWatchedRoute(route.geometry, 2);
+      void ensureWebPushSubscribed(sharedGeo.position ?? userLocationRef.current);
+    } catch {
+      // Ignore watch persistence errors in demo fallback
     }
     pushToast('Watching active corridor for 2 hours', 'success');
   };
@@ -319,15 +369,19 @@ export function LiveMapScreen() {
   };
 
   const handleEnableNotifications = () => {
-    void requestNotificationBarPermission().then((perm) => {
-      setNotifPerm(perm);
-      pushToast(
-        perm === 'granted'
-          ? 'OS notification bar alerts enabled'
-          : 'Notification permission not granted',
-        perm === 'granted' ? 'success' : 'info',
-      );
-    });
+    void ensureWebPushSubscribed(sharedGeo.position ?? userLocationRef.current).then(
+      (res) => {
+        const perm =
+          typeof Notification !== 'undefined' ? Notification.permission : 'denied';
+        setNotifPerm(perm);
+        pushToast(
+          res.ok
+            ? 'OS notification bar push alerts enabled'
+            : res.reason ?? 'Notification permission not granted',
+          res.ok ? 'success' : 'info',
+        );
+      },
+    );
   };
 
   return (
@@ -367,7 +421,7 @@ export function LiveMapScreen() {
 
       {/* Top Mobile & Desktop Liquid Glass Overlay */}
       <header
-        className="pointer-events-none absolute inset-x-0 top-0 z-30 mx-auto max-w-2xl px-3 pt-2.5"
+        className="pointer-events-none absolute inset-x-0 top-0 z-30 mx-auto max-w-2xl px-3 pt-2.5 lg:max-w-5xl"
         style={{ paddingTop: 'max(0.65rem, env(safe-area-inset-top))' }}
       >
         {/* Mobile Status Row: FreeFlow Live + Points + Admin + Sign In + Bell */}
@@ -424,7 +478,7 @@ export function LiveMapScreen() {
               {user ? (
                 <>
                   <span>{user.avatar_initials}</span>
-                  <span className="text-secondary-ink text-[10px] tabular-nums">
+                  <span className="text-secondary-ink text-[10px] whitespace-nowrap tabular-nums">
                     ⏱{formatDurationCompact(sessionElapsedSeconds)}
                   </span>
                 </>
@@ -451,43 +505,43 @@ export function LiveMapScreen() {
 
         {/* Desktop Compact Nav Bar */}
         <div className="pointer-events-auto mb-2 hidden items-center justify-between gap-2 lg:flex">
-          <div className="glass-surface-elevated flex items-center gap-0.5 rounded-full p-1">
-            <span className="text-primary-ink flex items-center gap-1.5 px-2.5 text-xs font-bold">
+          <div className="glass-surface-elevated flex shrink-0 items-center gap-0.5 rounded-full p-1">
+            <span className="text-primary-ink flex shrink-0 items-center gap-1.5 px-2.5 text-xs font-bold whitespace-nowrap">
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
               FreeFlow
             </span>
             <button
               type="button"
               onClick={() => navigate('/home')}
-              className="text-primary-ink rounded-full px-2.5 py-1 text-xs font-semibold hover:bg-white/25"
+              className="text-primary-ink shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold hover:bg-white/25"
             >
               {!user ? '🔒 ' : ''}Feed{user ? ` (${user.reward_points || points})` : ''}
             </button>
             <button
               type="button"
               onClick={() => navigate('/offers')}
-              className="text-primary-ink rounded-full px-2.5 py-1 text-xs font-semibold hover:bg-white/25"
+              className="text-primary-ink shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold hover:bg-white/25"
             >
               {!user ? '🔒 ' : ''}Offers
             </button>
             <button
               type="button"
               onClick={() => navigate('/activity')}
-              className="text-primary-ink rounded-full px-2.5 py-1 text-xs font-semibold hover:bg-white/25"
+              className="text-primary-ink shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold hover:bg-white/25"
             >
               {!user ? '🔒 ' : ''}Activity
             </button>
             <button
               type="button"
               onClick={() => navigate('/admin')}
-              className="text-primary-ink rounded-full px-2.5 py-1 text-xs font-semibold hover:bg-white/25"
+              className="text-primary-ink shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold hover:bg-white/25"
             >
               Admin{isAdminActive ? ` (${formatCountdownMmSs(adminSecondsRemaining)})` : ''}
             </button>
             <button
               type="button"
               onClick={() => navigate('/settings')}
-              className="text-primary-ink rounded-full px-2.5 py-1 text-xs font-semibold hover:bg-white/25"
+              className="text-primary-ink shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold hover:bg-white/25"
             >
               {!user ? '🔒 ' : ''}Settings
             </button>
@@ -495,27 +549,27 @@ export function LiveMapScreen() {
               <button
                 type="button"
                 onClick={() => void signOut().then(() => navigate('/login', { replace: true }))}
-                className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-500/15"
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-500/15"
               >
-                <LogoutIcon className="h-3.5 w-3.5" />
+                <LogoutIcon className="h-3.5 w-3.5 shrink-0" />
                 <span>Sign Out</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => navigate('/login')}
-                className="inline-flex items-center gap-1 rounded-full bg-sky-600/15 px-3 py-1 text-xs font-bold text-sky-600 hover:bg-sky-600/25"
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-sky-600/15 px-3 py-1 text-xs font-bold text-sky-600 hover:bg-sky-600/25"
               >
                 <span>Sign In</span>
               </button>
             )}
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             {user ? (
               <div
                 title="Live active session time"
-                className="glass-surface-elevated text-primary-ink hidden h-9 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold xl:flex tabular-nums"
+                className="glass-surface-elevated text-primary-ink hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[11px] font-semibold xl:flex tabular-nums"
               >
                 <span>⏱</span>
                 <span>{formatDurationCompact(sessionElapsedSeconds)}</span>
@@ -526,7 +580,7 @@ export function LiveMapScreen() {
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label="Quick search command bar"
-              className="glass-surface-elevated spring-press text-secondary-ink hidden h-9 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold xl:flex"
+              className="glass-surface-elevated spring-press text-secondary-ink hidden h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[11px] font-semibold xl:flex"
             >
               ⌘K
             </button>
@@ -535,7 +589,7 @@ export function LiveMapScreen() {
               type="button"
               onClick={() => setNotifOpen(true)}
               aria-label="Open notifications"
-              className="glass-surface-elevated spring-press text-primary-ink relative flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold"
+              className="glass-surface-elevated spring-press text-primary-ink relative flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-semibold"
             >
               <span>🔔</span>
               <span>Alerts</span>
@@ -549,14 +603,16 @@ export function LiveMapScreen() {
             <button
               type="button"
               onClick={() => navigate('/report')}
-              className="spring-press flex items-center gap-1.5 rounded-full bg-sky-600 px-3.5 py-2 text-xs font-bold text-white shadow-lg shadow-sky-600/30"
+              className="spring-press flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-sky-600 px-3.5 py-2 text-xs font-bold text-white shadow-lg shadow-sky-600/30"
             >
-              <CameraIcon className="h-3.5 w-3.5" />
+              <CameraIcon className="h-3.5 w-3.5 shrink-0" />
               <span>{!user ? '🔒 Report' : 'Report'}</span>
             </button>
           </div>
         </div>
 
+        {/* Destination Search + Filter Pills + Alerts centered below desktop nav bar */}
+        <div className="lg:mx-auto lg:max-w-2xl">
         {/* Destination Search Input */}
         <div className="pointer-events-auto">
           <DestinationSearch
@@ -631,6 +687,7 @@ export function LiveMapScreen() {
               }
             }}
           />
+        </div>
         </div>
       </header>
 
@@ -730,6 +787,8 @@ export function LiveMapScreen() {
       <NotificationCenterSheet
         open={notifOpen}
         onClose={() => setNotifOpen(false)}
+        userPosition={sharedGeo.position ?? userLocation}
+        onPermissionChange={setNotifPerm}
         onRerouteTo={(lat, lng, label) => {
           setDestination({
             place_id: Date.now(),
